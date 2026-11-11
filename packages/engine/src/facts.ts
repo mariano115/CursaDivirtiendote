@@ -14,8 +14,8 @@ export interface CompletionFact {
   readonly withoutHints: boolean;
 }
 
-export interface ReceiptFact {
-  readonly event: Completed | Teardown;
+export interface VerificationFact {
+  readonly event: ProgressEventOf<'verification.recorded'>;
   readonly receipt: VerificationReceipt;
 }
 
@@ -34,8 +34,10 @@ export interface CourseFacts {
   readonly settings: Readonly<Record<string, string>>;
   /** First `badge.earned` per badge. */
   readonly badges: ReadonlyMap<string, ProgressEventOf<'badge.earned'>>;
-  /** Decodable receipts carried by completions and teardowns. */
-  readonly receipts: readonly ReceiptFact[];
+  /** Every accepted receipt (`verification.recorded`), re-verifications included, decodable ones only. */
+  readonly verifications: readonly VerificationFact[];
+  /** Every `verification.recorded` event per mission, decodable or not. */
+  readonly verificationCounts: ReadonlyMap<string, number>;
 }
 
 function push<K, V>(map: Map<K, V[]>, key: K, value: V): void {
@@ -53,13 +55,8 @@ export function collectFacts(events: readonly ProgressEvent[]): CourseFacts {
   const selfChecks = new Map<string, Set<string>>();
   const settings: Record<string, string> = {};
   const badges = new Map<string, ProgressEventOf<'badge.earned'>>();
-  const receipts: ReceiptFact[] = [];
-
-  const addReceipt = (event: Completed | Teardown, encoded: string | undefined): void => {
-    if (encoded === undefined) return;
-    const decoded = decodeReceipt(encoded);
-    if (decoded.ok) receipts.push({ event, receipt: decoded.receipt });
-  };
+  const verifications: VerificationFact[] = [];
+  const verificationCounts = new Map<string, number>();
 
   for (const event of events) {
     switch (event.type) {
@@ -71,12 +68,16 @@ export function collectFacts(events: readonly ProgressEvent[]): CourseFacts {
             withoutHints: revealed === 0 && (event.hintsUsed ?? 0) === 0,
           });
         }
-        addReceipt(event, event.receipt);
         break;
       case 'teardown.verified':
         if (!teardowns.has(event.missionId)) teardowns.set(event.missionId, event);
-        addReceipt(event, event.receipt);
         break;
+      case 'verification.recorded': {
+        verificationCounts.set(event.missionId, (verificationCounts.get(event.missionId) ?? 0) + 1);
+        const decoded = decodeReceipt(event.receipt);
+        if (decoded.ok) verifications.push({ event, receipt: decoded.receipt });
+        break;
+      }
       case 'quiz.answered':
         push(answers, event.missionId, event);
         break;
@@ -106,5 +107,16 @@ export function collectFacts(events: readonly ProgressEvent[]): CourseFacts {
         break;
     }
   }
-  return { completions, teardowns, answers, hints, steps, selfChecks, settings, badges, receipts };
+  return {
+    completions,
+    teardowns,
+    answers,
+    hints,
+    steps,
+    selfChecks,
+    settings,
+    badges,
+    verifications,
+    verificationCounts,
+  };
 }

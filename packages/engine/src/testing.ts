@@ -76,7 +76,7 @@ export function runProgressStoreConformance(
       await source.append(b);
       const target = await createStore();
       const summary = await target.import(await source.export());
-      expect(summary).toEqual({ added: 2, skippedDuplicates: 0 });
+      expect(summary).toEqual({ added: 2, skippedDuplicates: 0, rejected: [] });
       expect(await target.all()).toEqual([a, b]);
     });
 
@@ -88,7 +88,7 @@ export function runProgressStoreConformance(
       await target.append(a);
       await target.append(b);
       const summary = await target.import(await source.export());
-      expect(summary).toEqual({ added: 1, skippedDuplicates: 1 });
+      expect(summary).toEqual({ added: 1, skippedDuplicates: 1, rejected: [] });
       expect((await target.all()).map((e) => e.id)).toEqual(['e-a', 'e-b', 'e-c']);
     });
 
@@ -98,7 +98,7 @@ export function runProgressStoreConformance(
       const target = await createStore();
       await target.append(a);
       const summary = await target.import(await source.export(), { mode: 'replace' });
-      expect(summary).toEqual({ added: 1, skippedDuplicates: 0 });
+      expect(summary).toEqual({ added: 1, skippedDuplicates: 0, rejected: [] });
       expect((await target.all()).map((e) => e.id)).toEqual(['e-c']);
     });
 
@@ -109,17 +109,36 @@ export function runProgressStoreConformance(
       expect(await store.all()).toEqual([a]);
     });
 
-    it('rejects a document with an invalid event, leaving the store untouched', async () => {
+    it('rejects a document that is not a valid export, leaving the store untouched', async () => {
       const store = await createStore();
       await store.append(a);
-      const broken = JSON.stringify({
+      const wrongFormat = JSON.stringify({ format: 'other', version: 1, events: [] });
+      await expect(store.import(wrongFormat, { mode: 'replace' })).rejects.toThrow();
+      const noEvents = JSON.stringify({
         format: 'reino-progress',
         version: 1,
         exportedAt: '2026-11-11T00:00:00.000Z',
-        events: [b, { ...c, xp: -5 }],
       });
-      await expect(store.import(broken, { mode: 'replace' })).rejects.toThrow();
+      await expect(store.import(noEvents)).rejects.toThrow();
       expect(await store.all()).toEqual([a]);
+    });
+
+    it('imports the valid events of a document and reports the rejected ones', async () => {
+      const store = await createStore();
+      await store.append(a);
+      const partial = JSON.stringify({
+        format: 'reino-progress',
+        version: 1,
+        exportedAt: '2026-11-11T00:00:00.000Z',
+        events: [b, { ...c, id: 'e-bad', xp: -5 }, { nonsense: true }, c],
+      });
+      const summary = await store.import(partial);
+      expect(summary.added).toBe(2);
+      expect(summary.skippedDuplicates).toBe(0);
+      expect(summary.rejected.map((r) => r.index)).toEqual([1, 2]);
+      expect(summary.rejected[0]?.id).toBe('e-bad');
+      expect(summary.rejected[1]?.id).toBeUndefined();
+      expect((await store.all()).map((e) => e.id)).toEqual(['e-a', 'e-b', 'e-c']);
     });
 
     it('notifies subscribers of new events only, until they unsubscribe', async () => {

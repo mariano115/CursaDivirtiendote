@@ -5,17 +5,15 @@ import {
   createMissionCompleted,
   createQuizAnswered,
   createSettingRecorded,
-  createTeardownVerified,
   createTerminalStepCompleted,
-  createVerifiedMissionCompleted,
   evaluateBadges,
   EngineError,
 } from '../src/index.js';
-import { demo, forja, receipt } from './fixtures/courses.js';
+import { demo, forja, forjaWithBrokenBadges, receipt } from './fixtures/courses.js';
 import { sequentialIds, World } from './fixtures/helpers.js';
 
 function badgeIds(world: World, timeZone?: string): string[] {
-  return evaluateBadges(world.course, world.events, {
+  return evaluateBadges([world.course], world.events, {
     clock: () => new Date(world.now),
     newId: sequentialIds('badge'),
     ...(timeZone === undefined ? {} : { timeZone }),
@@ -34,6 +32,12 @@ function levelOne(w: World, { hints = false, perfect = true } = {}): void {
   );
   w.add((c) => createQuizAnswered({ ...c, missionId: 'trivia', questionId: 'q2', correct: true }));
   w.add((c) => createMissionCompleted({ ...c, missionId: 'trivia', score: perfect ? 1 : 0.5 }));
+  w.add((c) => createTerminalStepCompleted({ ...c, missionId: 'consola', stepId: 's1' }));
+  w.add((c) => createTerminalStepCompleted({ ...c, missionId: 'consola', stepId: 's2' }));
+  w.add((c) => createMissionCompleted({ ...c, missionId: 'consola' }));
+}
+
+function completeConsole(w: World): void {
   w.add((c) => createTerminalStepCompleted({ ...c, missionId: 'consola', stepId: 's1' }));
   w.add((c) => createTerminalStepCompleted({ ...c, missionId: 'consola', stepId: 's2' }));
   w.add((c) => createMissionCompleted({ ...c, missionId: 'consola' }));
@@ -116,12 +120,11 @@ describe('evaluateBadges: atoms', () => {
   });
 
   it('unknown levels never satisfy a condition', () => {
-    const w = new World(forja);
+    const w = new World(forjaWithBrokenBadges);
     levelOne(w);
     const ids = badgeIds(w);
-    for (const id of ['b-unknown-level', 'b-unknown-level-quiz', 'b-unknown-level-td']) {
-      expect(ids).not.toContain(id);
-    }
+    expect(ids.filter((id) => id.startsWith('b-unknown-level'))).toEqual([]);
+    expect(ids).toContain('b-level');
   });
 });
 
@@ -134,7 +137,7 @@ describe('evaluateBadges: verified practice', () => {
 
   it('checks-passed with ids, verifications and teardown atoms', () => {
     const w = practiceWorld();
-    w.add((c) => createVerifiedMissionCompleted({ ...c, missionId: 'taller', receipt: receipt() }));
+    w.verify(receipt());
     let ids = badgeIds(w);
     expect(ids).toContain('b-checks-some');
     expect(ids).toContain('b-checks-all');
@@ -143,49 +146,51 @@ describe('evaluateBadges: verified practice', () => {
     expect(ids).not.toContain('b-verifications'); // one receipt only
     expect(ids).not.toContain('b-teardown');
 
-    w.add((c) =>
-      createTeardownVerified({
-        ...c,
-        missionId: 'taller',
-        receipt: receipt({ kind: 'teardown', nonce: 'nonce-teardown-01' }),
-      }),
-    );
+    w.teardown(receipt({ kind: 'teardown', nonce: 'nonce-teardown-01' }));
     ids = badgeIds(w);
     expect(ids).toContain('b-verifications');
     expect(ids).toContain('b-teardown');
     expect(ids).not.toContain('b-level-teardowns'); // jefe cleanup still missing
 
-    w.add((c) =>
-      createVerifiedMissionCompleted({
-        ...c,
-        missionId: 'jefe',
-        receipt: receipt({ missionId: 'jefe', nonce: 'nonce-0000000003' }),
-      }),
-    );
-    w.add((c) =>
-      createTeardownVerified({
-        ...c,
-        missionId: 'jefe',
-        receipt: receipt({ missionId: 'jefe', kind: 'teardown', nonce: 'nonce-teardown-03' }),
-      }),
-    );
+    w.verify(receipt({ missionId: 'jefe', nonce: 'nonce-0000000003' }));
+    w.teardown(receipt({ missionId: 'jefe', kind: 'teardown', nonce: 'nonce-teardown-03' }));
     ids = badgeIds(w);
     expect(ids).toContain('b-level-teardowns');
     expect(ids).not.toContain('b-level-teardowns-none'); // level without teardowns is not "all verified"
   });
 
-  it('checks-passed: an optional check that failed or a skipped-only receipt fails "all"', () => {
+  it('verifications counts re-verifications of an already completed mission', () => {
     const w = practiceWorld();
-    w.add((c) =>
-      createVerifiedMissionCompleted({
-        ...c,
-        missionId: 'taller',
-        receipt: receipt({
-          checks: [
-            { id: 'c1', status: 'passed', severity: 'required' },
-            { id: 'c2', status: 'failed', severity: 'optional' },
-          ],
-        }),
+    w.verify(receipt());
+    expect(badgeIds(w)).not.toContain('b-verifications');
+    w.verify(receipt({ nonce: 'nonce-0000000002' })); // same mission, second receipt: no XP
+    expect(badgeIds(w)).toContain('b-verifications');
+  });
+
+  it('checks-passed is satisfied by a later re-verification, not only by the first receipt', () => {
+    const w = practiceWorld();
+    w.verify(
+      receipt({
+        checks: [
+          { id: 'c1', status: 'passed', severity: 'required' },
+          { id: 'c2', status: 'failed', severity: 'optional' },
+        ],
+      }),
+    );
+    expect(badgeIds(w)).not.toContain('b-checks-some'); // c2 did not pass yet
+    w.verify(receipt({ nonce: 'nonce-0000000002' }));
+    expect(badgeIds(w)).toContain('b-checks-some');
+    expect(badgeIds(w)).toContain('b-checks-all');
+  });
+
+  it('checks-passed: an optional check that failed fails "all" and ids that need it', () => {
+    const w = practiceWorld();
+    w.verify(
+      receipt({
+        checks: [
+          { id: 'c1', status: 'passed', severity: 'required' },
+          { id: 'c2', status: 'failed', severity: 'optional' },
+        ],
       }),
     );
     const ids = badgeIds(w);
@@ -193,39 +198,67 @@ describe('evaluateBadges: verified practice', () => {
     expect(ids).not.toContain('b-checks-some'); // c2 did not pass
   });
 
-  it('checks-passed ignores skipped checks when no ids are given, and receipts of other missions', () => {
+  it('checks-passed without ids ignores checks skipped as not-applicable only', () => {
     const w = practiceWorld();
-    w.add((c) =>
-      createVerifiedMissionCompleted({
-        ...c,
-        missionId: 'taller',
-        receipt: receipt({
-          checks: [
-            { id: 'c1', status: 'passed', severity: 'required' },
-            { id: 'c2', status: 'skipped', severity: 'optional' },
-          ],
-        }),
+    w.verify(
+      receipt({
+        checks: [
+          { id: 'c1', status: 'passed', severity: 'required' },
+          { id: 'c2', status: 'skipped', severity: 'optional', skipReason: 'not-applicable' },
+        ],
       }),
     );
-    const ids = badgeIds(w);
+    let ids = badgeIds(w);
     expect(ids).toContain('b-checks-all');
+    expect(ids).not.toContain('b-checks-some');
+
+    const other = practiceWorld();
+    other.verify(
+      receipt({
+        checks: [
+          { id: 'c1', status: 'passed', severity: 'required' },
+          { id: 'c2', status: 'skipped', severity: 'optional', skipReason: 'network-disabled' },
+        ],
+      }),
+    );
+    ids = badgeIds(other);
+    expect(ids).not.toContain('b-checks-all'); // the optional check applied but was not run
+  });
+
+  it('checks-passed only reads receipts of the purpose of the atom', () => {
+    const w = practiceWorld();
+    w.verify(
+      receipt({
+        checks: [
+          { id: 'c1', status: 'passed', severity: 'required' },
+          { id: 'c2', status: 'failed', severity: 'optional' },
+        ],
+      }),
+    );
+    // A perfect teardown receipt of the same mission must not satisfy a `verify` atom.
+    w.teardown(receipt({ kind: 'teardown', nonce: 'nonce-teardown-01' }));
+    const ids = badgeIds(w);
+    expect(ids).not.toContain('b-checks-all');
     expect(ids).not.toContain('b-checks-some');
   });
 
-  it('a receipt that is not decodable is ignored', () => {
+  it('a receipt that is not decodable is ignored by checks-passed but still counts as verification', () => {
     const w = practiceWorld();
     w.events.push({
       schemaVersion: 1,
-      id: 'junk',
+      id: 'junk-1',
       courseId: 'forja',
       courseVersion: '1.2.0',
       at: w.now,
-      type: 'mission.completed',
+      type: 'verification.recorded',
       missionId: 'taller',
-      xp: 300,
+      kind: 'verify',
       receipt: 'garbage',
     });
-    expect(badgeIds(w)).not.toContain('b-checks-all');
+    w.events.push({ ...w.events.at(-1)!, id: 'junk-2' });
+    const ids = badgeIds(w);
+    expect(ids).not.toContain('b-checks-all');
+    expect(ids).toContain('b-verifications');
   });
 });
 
@@ -234,9 +267,8 @@ describe('evaluateBadges: streak, setting and bookkeeping', () => {
     const w = new World(forja, '2026-11-01T23:00:00.000Z');
     w.add((c) => createSettingRecorded({ ...c, key: 'plan', value: 'free' }));
     w.add((c) => createMissionCompleted({ ...c, missionId: 'intro' }));
-    w.at('2026-11-02T01:00:00.000Z').add((c) =>
-      createMissionCompleted({ ...c, missionId: 'repaso' }),
-    );
+    w.at('2026-11-02T01:00:00.000Z');
+    completeConsole(w);
     w.at('2026-11-03T10:00:00.000Z').add((c) =>
       createMissionCompleted({ ...c, missionId: 'trivia', score: 1 }),
     );
@@ -249,9 +281,8 @@ describe('evaluateBadges: streak, setting and bookkeeping', () => {
     const w = new World(forja, '2026-11-01T12:00:00.000Z');
     w.add((c) => createSettingRecorded({ ...c, key: 'plan', value: 'free' }));
     w.add((c) => createMissionCompleted({ ...c, missionId: 'intro' }));
-    w.at('2026-11-02T12:00:00.000Z').add((c) =>
-      createMissionCompleted({ ...c, missionId: 'repaso' }),
-    );
+    w.at('2026-11-02T12:00:00.000Z');
+    completeConsole(w);
     w.at('2026-11-04T12:00:00.000Z').add((c) =>
       createMissionCompleted({ ...c, missionId: 'trivia', score: 1 }),
     );
@@ -269,7 +300,7 @@ describe('evaluateBadges: streak, setting and bookkeeping', () => {
   it('never returns a badge already earned, and is stable once the host appends the result', () => {
     const w = new World(forja);
     levelOne(w);
-    const first = evaluateBadges(forja, w.events, {
+    const first = evaluateBadges([forja], w.events, {
       clock: () => new Date(w.now),
       newId: sequentialIds('b'),
     });
@@ -303,18 +334,39 @@ describe('evaluateBadges: streak, setting and bookkeeping', () => {
     const mixed = [...w.events, ...d.events];
     const clock = () => new Date(w.now);
     expect(
-      evaluateBadges(forja, mixed, { clock, newId: sequentialIds('x') })
+      evaluateBadges([forja], mixed, { clock, newId: sequentialIds('x') })
         .map((e) => e.badgeId)
         .sort(),
     ).toEqual(badgeIds(w));
     expect(
-      evaluateBadges(demo, mixed, { clock, newId: sequentialIds('y') }).map((e) => e.badgeId),
+      evaluateBadges([demo], mixed, { clock, newId: sequentialIds('y') }).map((e) => e.badgeId),
     ).toEqual(['demo-first']);
+  });
+
+  it('global scope: xp-total and streak add up every course, course scope does not', () => {
+    const w = new World(forja, '2026-11-01T12:00:00.000Z');
+    levelOne(w); // 450 XP in forja, all on day 1
+    const d = new World(demo, '2026-11-02T12:00:00.000Z', 'demo');
+    d.add((c) => createMissionCompleted({ ...c, missionId: 'intro' })); // 50 XP, day 2
+    const events = [...w.events, ...d.events];
+    const clock = () => new Date('2026-11-02T18:00:00.000Z');
+    const earned = (courses: Parameters<typeof evaluateBadges>[0]) =>
+      evaluateBadges(courses, events, { clock, newId: sequentialIds('g') })
+        .map((e) => e.badgeId)
+        .sort();
+    const demoBadges = earned([forja, demo]).filter((id) => id.startsWith('demo-'));
+    // 450 + 50 >= 480 and two consecutive days across courses.
+    expect(demoBadges).toEqual(['demo-first', 'demo-global-streak', 'demo-global-xp']);
+    // The course-scoped twins (same thresholds) are not earned: demo alone has 50 XP and 1 day.
+    expect(demoBadges).not.toContain('demo-course-xp');
+    expect(demoBadges).not.toContain('demo-course-streak');
+    // Evaluated alone, a global badge only sees the courses it is given.
+    expect(earned([demo]).filter((id) => id.startsWith('demo-'))).toEqual(['demo-first']);
   });
 
   it('rejects an invalid time zone', () => {
     expect(() =>
-      evaluateBadges(forja, [], {
+      evaluateBadges([forja], [], {
         clock: () => new Date(0),
         newId: sequentialIds(),
         timeZone: 'Bad/Zone',

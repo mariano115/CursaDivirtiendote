@@ -5,6 +5,7 @@ import {
   type ImportOptions,
   type ImportSummary,
   type ProgressEvent,
+  type ProgressEventMigrations,
   type ProgressStore,
 } from '@reino/course-sdk';
 
@@ -16,17 +17,25 @@ export interface MemoryProgressStoreOptions {
   readonly clock: Clock;
   /** Events the store starts with (validated; repeated ids are ignored). */
   readonly initial?: readonly ProgressEvent[];
+  /** Event migrations used by `import` (default: the registry of `@reino/course-sdk`). */
+  readonly migrations?: ProgressEventMigrations;
 }
 
-/** In-memory {@link ProgressStore}: append-only, ignores repeated ids, JSON export and import. */
+/**
+ * In-memory {@link ProgressStore}: append-only, ignores repeated ids, JSON export and import.
+ * `import` rejects a document that is not a valid export; invalid events inside a valid one are
+ * skipped and reported in `ImportSummary.rejected`.
+ */
 export class MemoryProgressStore implements ProgressStore {
   readonly #clock: Clock;
+  readonly #migrations: ProgressEventMigrations | undefined;
   readonly #events: ProgressEvent[] = [];
   readonly #ids = new Set<string>();
   readonly #listeners = new Set<(event: ProgressEvent) => void>();
 
   constructor(options: MemoryProgressStoreOptions) {
     this.#clock = options.clock;
+    this.#migrations = options.migrations;
     for (const event of options.initial ?? []) this.#add(event);
   }
 
@@ -70,11 +79,12 @@ export class MemoryProgressStore implements ProgressStore {
   }
 
   import(json: string, options?: ImportOptions): Promise<ImportSummary> {
-    const parsed = parseProgressExport(json);
+    const parsed = parseProgressExport(json, this.#migrations);
     if (!parsed.ok) {
       return Promise.reject(new EngineError('invalid-import', parsed.error));
     }
-    // The whole file is validated before touching the store, so a bad import changes nothing.
+    // A document that is not a valid export was rejected above and changes nothing. Valid events
+    // are imported even if others were rejected (they are listed in the summary).
     if (options?.mode === 'replace') {
       this.#events.length = 0;
       this.#ids.clear();
@@ -93,7 +103,7 @@ export class MemoryProgressStore implements ProgressStore {
     fresh.forEach((event) => {
       this.#notify(event);
     });
-    return Promise.resolve({ added, skippedDuplicates });
+    return Promise.resolve({ added, skippedDuplicates, rejected: parsed.rejected });
   }
 
   subscribe(listener: (event: ProgressEvent) => void): () => void {

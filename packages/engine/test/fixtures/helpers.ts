@@ -1,6 +1,12 @@
-import type { CourseManifest, ProgressEvent } from '@reino/course-sdk';
+import type { CourseManifest, ProgressEvent, VerificationReceipt } from '@reino/course-sdk';
 
-import type { BuilderContext } from '../../src/index.js';
+import {
+  createTeardownVerified,
+  createVerifiedMissionCompleted,
+  type BuilderContext,
+  type ReceiptInput,
+} from '../../src/index.js';
+import { forjaVerifiers } from './courses.js';
 
 export function sequentialIds(prefix = 'ev'): () => string {
   let n = 0;
@@ -42,5 +48,24 @@ export class World {
     const event = build(this.ctx());
     this.events.push(event);
     return event;
+  }
+
+  /** Input of the receipt builders for the current state (verifiers of `forja`). */
+  receiptInput(missionId: string, receipt: VerificationReceipt): ReceiptInput {
+    return { ...this.ctx(), verifiers: forjaVerifiers, missionId, receipt };
+  }
+
+  /** Verifies a mission with a receipt and appends every resulting event. */
+  verify(receipt: VerificationReceipt, missionId = receipt.missionId) {
+    const result = createVerifiedMissionCompleted(this.receiptInput(missionId, receipt));
+    this.events.push(...result.events);
+    return result;
+  }
+
+  /** Verifies a cleanup with a receipt and appends every resulting event. */
+  teardown(receipt: VerificationReceipt, missionId = receipt.missionId) {
+    const result = createTeardownVerified(this.receiptInput(missionId, receipt));
+    this.events.push(...result.events);
+    return result;
   }
 }

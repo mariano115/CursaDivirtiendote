@@ -1,5 +1,12 @@
 /** Same code as the "End to end" section of the README, kept executable. */
-import { decodeReceipt, defineCourse, encodeReceipt } from '@reino/course-sdk';
+import {
+  decodeReceipt,
+  defineCourse,
+  encodeReceipt,
+  validateCourse,
+  validationErrors,
+  type VerifierSpec,
+} from '@reino/course-sdk';
 import { expect, it } from 'vitest';
 
 import {
@@ -61,13 +68,29 @@ const course = defineCourse({
             mode: 'cli',
             consoleAllowed: false,
             costRisk: 'none',
-            freeTier: { services: [], notes: text('Nada') },
             verifierId: 'taller-verify',
           },
         },
       ],
     },
   ],
+});
+
+const verifiers: VerifierSpec[] = [
+  {
+    id: 'taller-verify',
+    purpose: 'verify',
+    readOnly: true,
+    requiredPermissions: [],
+    checks: [
+      { id: 'c1', source: 'local', severity: 'required', title: text('Primera') },
+      { id: 'c2', source: 'local', severity: 'optional', title: text('Segunda') },
+    ],
+  },
+];
+
+it('the README course is valid', () => {
+  expect(validationErrors(validateCourse(course, { verifiers }))).toEqual([]);
 });
 
 it('runs the README example', async () => {
@@ -87,16 +110,16 @@ it('runs the README example', async () => {
     encodeReceipt(receipt({ courseId: 'forja', courseVersion: '1.0.0' })),
   );
   if (!decoded.ok) throw new Error(decoded.error);
-  await store.append(
-    createVerifiedMissionCompleted({
-      ...(await build()),
-      missionId: 'taller',
-      receipt: decoded.receipt,
-    }),
-  );
+  const verified = createVerifiedMissionCompleted({
+    ...(await build()),
+    verifiers,
+    missionId: 'taller',
+    receipt: decoded.receipt,
+  });
+  for (const event of verified.events) await store.append(event);
 
   // 3. Badges: the engine returns NEW events; the host appends them.
-  for (const badge of evaluateBadges(course, await store.all(), { clock, newId })) {
+  for (const badge of evaluateBadges([course], await store.all(), { clock, newId })) {
     await store.append(badge);
   }
 

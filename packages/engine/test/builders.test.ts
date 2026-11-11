@@ -171,13 +171,14 @@ describe('createMissionCompleted', () => {
     };
     const w = new World(withDefault);
     expect(createMissionCompleted({ ...w.ctx(), missionId: 'intro' }).xp).toBe(100);
-    expect(createMissionCompleted({ ...new World(forja).ctx(), missionId: 'repaso' }).xp).toBe(60);
+    // A lesson that declares no settings is free of them (demo has no settings at all).
+    expect(createMissionCompleted({ ...new World(demo).ctx(), missionId: 'intro' }).xp).toBe(50);
   });
 
   it('wraps an invalid id into a typed error', () => {
-    const w = new World(forja);
+    const w = new World(demo);
     expect(
-      codeOf(() => createMissionCompleted({ ...w.ctx(), newId: () => '', missionId: 'repaso' })),
+      codeOf(() => createMissionCompleted({ ...w.ctx(), newId: () => '', missionId: 'intro' })),
     ).toBe('invalid-event');
   });
 
@@ -192,150 +193,325 @@ describe('createMissionCompleted', () => {
 });
 
 describe('verified missions and receipts', () => {
-  it('completes a practice from a passing receipt and stores it encoded', () => {
+  const taller = (w: World, r: ReturnType<typeof receipt>) => w.receiptInput('taller', r);
+
+  function rejection(fn: () => unknown): EngineError {
+    try {
+      fn();
+    } catch (error) {
+      if (error instanceof EngineError) return error;
+      throw error;
+    }
+    throw new Error('expected an EngineError');
+  }
+
+  it('records the verification and completes a practice the first time, storing the receipt encoded', () => {
     const w = unlocked();
     const r = receipt();
-    const event = w.add((c) =>
-      createVerifiedMissionCompleted({ ...c, missionId: 'taller', receipt: r }),
-    );
-    expect(event).toMatchObject({
-      type: 'mission.completed',
+    const { events, warnings } = w.verify(r);
+    expect(warnings).toEqual([]);
+    expect(events.map((e) => e.type)).toEqual(['verification.recorded', 'mission.completed']);
+    expect(events[0]).toMatchObject({
       missionId: 'taller',
-      xp: 300,
+      kind: 'verify',
       receipt: encodeReceipt(r),
     });
+    expect(events[1]).toMatchObject({ missionId: 'taller', xp: 300, receipt: encodeReceipt(r) });
+    expect(events[1]?.at).toBe(events[0].at);
+    expect(new Set(events.map((e) => e.id)).size).toBe(2);
     expect(usedReceiptNonces(w.events)).toEqual(new Set([r.nonce]));
-    const decoded = decodeReceipt(event.receipt ?? '');
+    const decoded = decodeReceipt(events[0].receipt);
     expect(decoded.ok && decoded.receipt.nonce).toBe(r.nonce);
+  });
+
+  it('re-verifying a completed mission records the verification but gives no more XP', () => {
+    const w = unlocked();
+    w.verify(receipt());
+    const again = w.verify(receipt({ nonce: 'nonce-0000000002' }));
+    expect(again.events.map((e) => e.type)).toEqual(['verification.recorded']);
+    const state = deriveProgress([forja], w.events, { now: w.now });
+    expect(state.courses.forja?.xp).toBe(100 + 200 + 300);
+    expect(state.courses.forja?.missions.taller?.verificationCount).toBe(2);
+  });
+
+  it('re-verifying does not need the prerequisites to be re-checked', () => {
+    const w = unlocked();
+    w.verify(receipt());
+    // Even if the log somehow lacked the prerequisites, the mission is already completed.
+    const onlyTaller = new World(forja);
+    onlyTaller.events = w.events.filter(
+      (e) => e.type === 'setting.recorded' || ('missionId' in e && e.missionId === 'taller'),
+    );
+    const again = createVerifiedMissionCompleted(
+      onlyTaller.receiptInput('taller', receipt({ nonce: 'nonce-0000000002' })),
+    );
+    expect(again.events).toHaveLength(1);
+  });
+
+  it('returns the warnings of the reconciliation (same major, different minor)', () => {
+    const w = unlocked();
+    const { warnings } = w.verify(receipt({ courseVersion: '1.1.0' }));
+    expect(warnings.map((x) => x.code)).toEqual(['version-differs']);
   });
 
   it('rejects a receipt of another course, another mission, another kind', () => {
     const w = unlocked();
     const run = (r: ReturnType<typeof receipt>) =>
-      codeOf(() => createVerifiedMissionCompleted({ ...w.ctx(), missionId: 'taller', receipt: r }));
-    expect(run(receipt({ courseId: 'demo' }))).toBe('receipt-wrong-course');
-    expect(run(receipt({ missionId: 'jefe' }))).toBe('receipt-wrong-mission');
-    expect(run(receipt({ kind: 'teardown' }))).toBe('receipt-wrong-kind');
+      codeOf(() => createVerifiedMissionCompleted(taller(w, r)));
+    expect(run(receipt({ courseId: 'demo' }))).toBe('course-mismatch');
+    expect(run(receipt({ missionId: 'jefe' }))).toBe('mission-mismatch');
+    expect(run(receipt({ kind: 'teardown' }))).toBe('wrong-receipt-kind');
   });
 
-  it('rejects a failed receipt (required check failed, or nothing passed)', () => {
+  it('rejects a receipt for another MAJOR version of the course', () => {
     const w = unlocked();
-    const run = (r: ReturnType<typeof receipt>) =>
-      codeOf(() => createVerifiedMissionCompleted({ ...w.ctx(), missionId: 'taller', receipt: r }));
-    expect(
-      run(
-        receipt({
-          checks: [
-            { id: 'c1', status: 'failed', severity: 'required' },
-            { id: 'c2', status: 'passed', severity: 'optional' },
-          ],
-        }),
-      ),
-    ).toBe('receipt-not-passed');
-    expect(run(receipt({ checks: [{ id: 'c1', status: 'skipped', severity: 'required' }] }))).toBe(
-      'receipt-not-passed',
+    const error = rejection(() =>
+      createVerifiedMissionCompleted(taller(w, receipt({ courseVersion: '2.0.0' }))),
     );
+    expect(error.code).toBe('major-version-mismatch');
+    expect(error.message).toContain('2.0.0');
+  });
+
+  it('rejects a receipt issued with different settings than the learner has now, keeping the keys', () => {
+    const w = unlocked(); // plan = free
+    const error = rejection(() =>
+      createVerifiedMissionCompleted(
+        taller(
+          w,
+          receipt({
+            settings: { plan: 'paid', nick: 'anon' },
+            checks: [
+              { id: 'c1', status: 'passed', severity: 'required' },
+              { id: 'c3', status: 'passed', severity: 'required' },
+            ],
+          }),
+        ),
+      ),
+    );
+    expect(error.code).toBe('settings-mismatch');
+    expect(error.settingKeys).toEqual(['plan']);
+    expect(error.checkIds).toBeUndefined();
+    // After the learner records the same plan the receipt is fine (settings follow the events).
+    w.at('2026-11-10T13:00:00.000Z').add((c) =>
+      createSettingRecorded({ ...c, key: 'plan', value: 'paid' }),
+    );
+    const paid = receipt({
+      settings: { plan: 'paid', nick: 'anon' },
+      checks: [
+        { id: 'c1', status: 'passed', severity: 'required' },
+        { id: 'c3', status: 'passed', severity: 'required' },
+      ],
+    });
+    expect(w.verify(paid).events).toHaveLength(2);
+  });
+
+  it('rejects a failed receipt, keeping the reason and the checks involved', () => {
+    const w = unlocked();
+    const failed = rejection(() =>
+      createVerifiedMissionCompleted(
+        taller(
+          w,
+          receipt({
+            checks: [
+              { id: 'c1', status: 'failed', severity: 'required' },
+              { id: 'c2', status: 'passed', severity: 'optional' },
+            ],
+          }),
+        ),
+      ),
+    );
+    expect(failed.code).toBe('required-check-not-passed');
+    expect(failed.checkIds).toEqual(['c1']);
+    expect(
+      codeOf(() =>
+        createVerifiedMissionCompleted(
+          taller(w, receipt({ checks: [{ id: 'c2', status: 'passed', severity: 'optional' }] })),
+        ),
+      ),
+    ).toBe('required-check-missing');
     // A failed optional check does not fail the receipt.
     expect(
-      run(
-        receipt({
-          checks: [
-            { id: 'c1', status: 'passed', severity: 'required' },
-            { id: 'c2', status: 'failed', severity: 'optional' },
-          ],
-        }),
+      codeOf(() =>
+        createVerifiedMissionCompleted(
+          taller(
+            w,
+            receipt({
+              checks: [
+                { id: 'c1', status: 'passed', severity: 'required' },
+                { id: 'c2', status: 'failed', severity: 'optional' },
+              ],
+            }),
+          ),
+        ),
       ),
     ).toBe('no-error');
   });
 
-  it('rejects a receipt whose nonce is already in an event, even of another course', () => {
+  it('rejects a required check skipped for a blocking reason, but not one that is not-applicable', () => {
     const w = unlocked();
-    w.add((c) => createVerifiedMissionCompleted({ ...c, missionId: 'taller', receipt: receipt() }));
-    // Same nonce reused for the cleanup:
-    const replay = receipt({ kind: 'teardown' });
-    expect(
-      codeOf(() => createTeardownVerified({ ...w.ctx(), missionId: 'taller', receipt: replay })),
-    ).toBe('receipt-replayed');
-    // And across courses: another course's store holding that nonce still blocks it.
-    const demoWorld = new World(demo);
-    demoWorld.events = [...w.events];
+    const blocked = rejection(() =>
+      createVerifiedMissionCompleted(
+        taller(
+          w,
+          receipt({
+            checks: [
+              { id: 'c1', status: 'skipped', severity: 'required', skipReason: 'network-disabled' },
+              { id: 'c2', status: 'passed', severity: 'optional' },
+            ],
+          }),
+        ),
+      ),
+    );
+    expect(blocked.code).toBe('required-check-not-passed');
+    expect(blocked.checkIds).toEqual(['c1']);
+    // Skipped without any reason also blocks a required check.
     expect(
       codeOf(() =>
-        createVerifiedMissionCompleted({
-          ...w.ctx(),
-          missionId: 'jefe',
-          receipt: receipt({ missionId: 'jefe' }),
-        }),
+        createVerifiedMissionCompleted(
+          taller(
+            w,
+            receipt({
+              checks: [
+                { id: 'c1', status: 'skipped', severity: 'required' },
+                { id: 'c2', status: 'passed', severity: 'optional' },
+              ],
+            }),
+          ),
+        ),
+      ),
+    ).toBe('required-check-not-passed');
+    // `c3` is required but does not apply to the free plan: skipping it is fine.
+    expect(
+      codeOf(() =>
+        createVerifiedMissionCompleted(
+          taller(
+            w,
+            receipt({
+              checks: [
+                { id: 'c1', status: 'passed', severity: 'required' },
+                { id: 'c3', status: 'skipped', severity: 'required', skipReason: 'not-applicable' },
+              ],
+            }),
+          ),
+        ),
+      ),
+    ).toBe('no-error');
+    // Nothing passed at all.
+    expect(
+      codeOf(() =>
+        createVerifiedMissionCompleted(
+          taller(
+            w,
+            receipt({
+              checks: [
+                { id: 'c1', status: 'skipped', severity: 'required', skipReason: 'not-applicable' },
+              ],
+            }),
+          ),
+        ),
+      ),
+    ).toBe('nothing-passed');
+  });
+
+  it('rejects when the verifier spec is not provided', () => {
+    const w = unlocked();
+    expect(
+      codeOf(() => createVerifiedMissionCompleted({ ...taller(w, receipt()), verifiers: [] })),
+    ).toBe('unknown-verifier');
+  });
+
+  it('rejects a receipt whose nonce is already in a verification.recorded, even of another course', () => {
+    const w = unlocked();
+    w.verify(receipt());
+    // Same nonce reused for the cleanup:
+    const replay = receipt({ kind: 'teardown' });
+    expect(codeOf(() => createTeardownVerified(w.receiptInput('taller', replay)))).toBe(
+      'receipt-replayed',
+    );
+    // And the re-verification of the same mission:
+    expect(codeOf(() => createVerifiedMissionCompleted(taller(w, receipt())))).toBe(
+      'receipt-replayed',
+    );
+    // Across courses: another course's store holding that nonce still blocks it.
+    const events = [...w.events];
+    const demoWorld = new World(demo);
+    demoWorld.events = events;
+    expect(
+      codeOf(() =>
+        createVerifiedMissionCompleted(w.receiptInput('jefe', receipt({ missionId: 'jefe' }))),
       ),
     ).toBe('receipt-replayed');
   });
 
-  it('rejects verified completion for non-practice, locked and already completed missions', () => {
+  it('rejects verified completion for non-practice, unknown and locked missions', () => {
     const w = new World(forja);
     expect(
       codeOf(() =>
-        createVerifiedMissionCompleted({
-          ...w.ctx(),
-          missionId: 'intro',
-          receipt: receipt({ missionId: 'intro' }),
-        }),
+        createVerifiedMissionCompleted(w.receiptInput('intro', receipt({ missionId: 'intro' }))),
       ),
-    ).toBe('not-verifiable');
-    expect(
-      codeOf(() =>
-        createVerifiedMissionCompleted({ ...w.ctx(), missionId: 'nope', receipt: receipt() }),
-      ),
-    ).toBe('unknown-mission');
-    expect(
-      codeOf(() =>
-        createVerifiedMissionCompleted({ ...w.ctx(), missionId: 'taller', receipt: receipt() }),
-      ),
-    ).toBe('mission-locked');
-    const u = unlocked();
-    u.add((c) => createVerifiedMissionCompleted({ ...c, missionId: 'taller', receipt: receipt() }));
-    expect(
-      codeOf(() =>
-        createVerifiedMissionCompleted({
-          ...u.ctx(),
-          missionId: 'taller',
-          receipt: receipt({ nonce: 'nonce-0000000002' }),
-        }),
-      ),
-    ).toBe('already-completed');
+    ).toBe('mission-not-verifiable');
+    expect(codeOf(() => createVerifiedMissionCompleted(w.receiptInput('nope', receipt())))).toBe(
+      'unknown-mission',
+    );
+    // Settings are recorded (plan), but the quiz before the practice is not completed.
+    w.add((c) => createSettingRecorded({ ...c, key: 'plan', value: 'free' }));
+    expect(codeOf(() => createVerifiedMissionCompleted(taller(w, receipt())))).toBe(
+      'mission-locked',
+    );
   });
 
-  it('records the cleanup with the manifest bonus, once, after the mission', () => {
+  it('records the cleanup with the manifest bonus once; later cleanups only record the verification', () => {
     const w = unlocked();
     const td = receipt({ kind: 'teardown', nonce: 'nonce-teardown-01' });
-    expect(
-      codeOf(() => createTeardownVerified({ ...w.ctx(), missionId: 'taller', receipt: td })),
-    ).toBe('mission-not-completed');
-    w.add((c) => createVerifiedMissionCompleted({ ...c, missionId: 'taller', receipt: receipt() }));
-    const event = w.add((c) => createTeardownVerified({ ...c, missionId: 'taller', receipt: td }));
-    expect(event).toMatchObject({ type: 'teardown.verified', bonusXp: 40 });
-    expect(
-      codeOf(() =>
-        createTeardownVerified({
-          ...w.ctx(),
-          missionId: 'taller',
-          receipt: receipt({ kind: 'teardown', nonce: 'nonce-teardown-02' }),
-        }),
-      ),
-    ).toBe('already-recorded');
-    expect(
-      codeOf(() => createTeardownVerified({ ...w.ctx(), missionId: 'intro', receipt: td })),
-    ).toBe('no-teardown');
+    expect(codeOf(() => createTeardownVerified(w.receiptInput('taller', td)))).toBe(
+      'mission-not-completed',
+    );
+    w.verify(receipt());
+    const first = w.teardown(td);
+    expect(first.events.map((e) => e.type)).toEqual(['verification.recorded', 'teardown.verified']);
+    expect(first.events[1]).toMatchObject({ bonusXp: 40 });
+    expect(first.events[0]).toMatchObject({ kind: 'teardown' });
+    const again = w.teardown(receipt({ kind: 'teardown', nonce: 'nonce-teardown-02' }));
+    expect(again.events.map((e) => e.type)).toEqual(['verification.recorded']);
+    expect(codeOf(() => createTeardownVerified(w.receiptInput('intro', td)))).toBe(
+      'mission-mismatch',
+    );
     expect(
       codeOf(() =>
-        createTeardownVerified({
-          ...w.ctx(),
-          missionId: 'jefe',
-          receipt: receipt({ kind: 'verify', missionId: 'jefe' }),
-        }),
+        createTeardownVerified(
+          w.receiptInput('intro', receipt({ kind: 'teardown', missionId: 'intro' })),
+        ),
       ),
-    ).toBe('receipt-wrong-kind');
+    ).toBe('mission-not-verifiable');
+    expect(
+      codeOf(() =>
+        createTeardownVerified(
+          w.receiptInput('jefe', receipt({ kind: 'verify', missionId: 'jefe' })),
+        ),
+      ),
+    ).toBe('wrong-receipt-kind');
     const state = deriveProgress([forja], w.events, { now: w.now });
     expect(state.courses.forja?.xp).toBe(100 + 200 + 300 + 40);
+    expect(state.courses.forja?.missions.taller?.verificationCount).toBe(3);
+  });
+
+  it('a teardown receipt for a mission without teardown is a kind mismatch', () => {
+    const w = unlocked();
+    w.verify(receipt());
+    w.verify(receipt({ missionId: 'jefe', nonce: 'nonce-0000000003' }));
+    // Remove the teardown from the manifest the host passes in.
+    const noTeardown = structuredClone(forja);
+    const jefe = noTeardown.levels[1]?.boss;
+    if (jefe?.challenge.type !== 'practice') throw new Error('fixture changed');
+    delete jefe.challenge.practice.teardown;
+    const input = {
+      ...w.receiptInput(
+        'jefe',
+        receipt({ missionId: 'jefe', kind: 'teardown', nonce: 'nonce-teardown-09' }),
+      ),
+      course: noTeardown,
+    };
+    expect(codeOf(() => createTeardownVerified(input))).toBe('kind-mismatch');
   });
 });
 
@@ -419,15 +595,24 @@ describe('other builders', () => {
     ).toBe('unknown-self-check');
   });
 
-  it('usedReceiptNonces skips events without receipt and undecodable receipts', () => {
+  it('usedReceiptNonces only reads verification.recorded and skips undecodable receipts', () => {
     const w = unlocked();
     w.events.push({
       ...w.events[0]!,
       id: 'junk',
-      type: 'mission.completed',
-      missionId: 'intro',
-      xp: 1,
+      type: 'verification.recorded',
+      missionId: 'taller',
+      kind: 'verify',
       receipt: 'not-a-receipt',
+    });
+    // A receipt carried by mission.completed alone (legacy shape) is not a recorded verification.
+    w.events.push({
+      ...w.events[0]!,
+      id: 'carried',
+      type: 'mission.completed',
+      missionId: 'taller',
+      xp: 1,
+      receipt: encodeReceipt(receipt()),
     });
     expect(usedReceiptNonces(w.events).size).toBe(0);
   });

@@ -1,9 +1,9 @@
 import {
   allMissions,
+  badgeScope,
   practiceOf,
   PROGRESS_EVENT_SCHEMA_VERSION,
   quizOf,
-  receiptOutcome,
   type BadgeCondition,
   type BadgeConditionAtom,
   type CourseManifest,
@@ -13,9 +13,10 @@ import {
   type ProgressEventOf,
 } from '@reino/course-sdk';
 
-import { deriveCourse, type CourseProgress } from './course-progress.js';
+import { activityOf, deriveCourse, type CourseProgress } from './course-progress.js';
 import type { CourseFacts } from './facts.js';
 import { normalizeEvents } from './normalize.js';
+import { computeStreak, type StreakState } from './streak.js';
 import { assertTimeZone, type Clock, type IdGenerator } from './time.js';
 
 export interface EvaluateBadgesOptions {
@@ -29,6 +30,8 @@ interface Context {
   readonly course: CourseManifest;
   readonly facts: CourseFacts;
   readonly progress: CourseProgress;
+  /** XP and streak over every loaded course, for atoms with `scope: 'global'`. */
+  readonly global: { readonly xp: number; readonly streak: StreakState };
 }
 
 function levelMissions(level: Level): Mission[] {
@@ -43,16 +46,19 @@ function hasChecksPassed(
   { facts }: Context,
   atom: Extract<BadgeConditionAtom, { type: 'checks-passed' }>,
 ): boolean {
-  return facts.receipts.some(({ receipt }) => {
-    if (receipt.missionId !== atom.missionId || receipt.kind !== atom.purpose) return false;
+  return facts.verifications.some(({ event, receipt }) => {
+    if (event.missionId !== atom.missionId || event.kind !== atom.purpose) return false;
     if (atom.checkIds !== undefined) {
       const passed = new Set(
         receipt.checks.filter((check) => check.status === 'passed').map((check) => check.id),
       );
       return atom.checkIds.every((id) => passed.has(id));
     }
-    // Every applicable check: skipped checks do not apply, optional ones must pass too.
-    const applicable = receipt.checks.filter((check) => check.status !== 'skipped');
+    // Every check that applied to the learner (not skipped as not-applicable) must have passed,
+    // optional ones included.
+    const applicable = receipt.checks.filter(
+      (check) => !(check.status === 'skipped' && check.skipReason === 'not-applicable'),
+    );
     return applicable.length > 0 && applicable.every((check) => check.status === 'passed');
   });
 }
@@ -103,12 +109,10 @@ function evaluateAtom(context: Context, atom: BadgeConditionAtom): boolean {
     case 'checks-passed':
       return hasChecksPassed(context, atom);
     case 'verifications': {
-      const nonces = new Set(
-        facts.receipts
-          .filter(({ receipt }) => receiptOutcome(receipt).passed)
-          .map(({ receipt }) => receipt.nonce),
-      );
-      return nonces.size >= atom.minCount;
+      // Every `verification.recorded` is an accepted receipt, re-verifications included.
+      let total = 0;
+      for (const count of facts.verificationCounts.values()) total += count;
+      return total >= atom.minCount;
     }
     case 'perfect-quizzes':
       return hasPerfectQuizzes(context, atom);
@@ -121,11 +125,14 @@ function evaluateAtom(context: Context, atom: BadgeConditionAtom): boolean {
       return count >= atom.minCount;
     }
     case 'streak':
-      return progress.streak.longest >= atom.days;
+      return (
+        (badgeScope(atom) === 'global' ? context.global.streak : progress.streak).longest >=
+        atom.days
+      );
     case 'setting-recorded':
       return atom.key in facts.settings;
     case 'xp-total':
-      return progress.xp >= atom.minXp;
+      return (badgeScope(atom) === 'global' ? context.global.xp : progress.xp) >= atom.minXp;
   }
 }
 
@@ -136,34 +143,47 @@ function evaluateCondition(context: Context, condition: BadgeCondition): boolean
 }
 
 /**
- * Badges of `course` whose condition holds now and that were not earned yet, as new
- * `badge.earned` events for the host to append. Pure: nothing is stored here. Course-scoped:
- * `xp-total` is the XP of this course and `streak` uses its mission completions. Events of
- * other courses and orphans are ignored. Never returns a badge that already has an event.
+ * Badges of every course in `courses` whose condition holds now and that were not earned yet, as
+ * new `badge.earned` events (each with the `courseId` of the course that declares the badge) for
+ * the host to append. Pure: nothing is stored here.
+ *
+ * `streak` and `xp-total` atoms are course-scoped unless they say `scope: 'global'`: the global
+ * ones use the XP and the streak over ALL the courses passed in, so pass every loaded course and
+ * every event (not just one course). Events of unknown courses and orphans are ignored. Never
+ * returns a badge that already has an event.
  */
 export function evaluateBadges(
-  course: CourseManifest,
+  courses: readonly CourseManifest[],
   events: readonly ProgressEvent[],
   options: EvaluateBadgesOptions,
 ): ProgressEventOf<'badge.earned'>[] {
   const timeZone = options.timeZone ?? 'UTC';
   assertTimeZone(timeZone);
   const now = options.clock();
-  const { byCourse } = normalizeEvents([course], events);
-  const { progress, facts } = deriveCourse(course, byCourse.get(course.id) ?? [], {
-    now,
-    timeZone,
+  const { byCourse } = normalizeEvents(courses, events);
+  const derived = courses.map((course) => ({
+    course,
+    ...deriveCourse(course, byCourse.get(course.id) ?? [], { now, timeZone }),
+  }));
+  const global = {
+    xp: derived.reduce((sum, { progress }) => sum + progress.xp, 0),
+    streak: computeStreak(
+      derived.flatMap(({ facts }) => activityOf(facts)),
+      { now, timeZone },
+    ),
+  };
+  return derived.flatMap(({ course, facts, progress }) => {
+    const context: Context = { course, facts, progress, global };
+    return course.badges
+      .filter((badge) => !facts.badges.has(badge.id) && evaluateCondition(context, badge.condition))
+      .map((badge) => ({
+        schemaVersion: PROGRESS_EVENT_SCHEMA_VERSION,
+        id: options.newId(),
+        courseId: course.id,
+        courseVersion: course.version,
+        at: now.toISOString(),
+        type: 'badge.earned' as const,
+        badgeId: badge.id,
+      }));
   });
-  const context: Context = { course, facts, progress };
-  return course.badges
-    .filter((badge) => !facts.badges.has(badge.id) && evaluateCondition(context, badge.condition))
-    .map((badge) => ({
-      schemaVersion: PROGRESS_EVENT_SCHEMA_VERSION,
-      id: options.newId(),
-      courseId: course.id,
-      courseVersion: course.version,
-      at: now.toISOString(),
-      type: 'badge.earned' as const,
-      badgeId: badge.id,
-    }));
 }

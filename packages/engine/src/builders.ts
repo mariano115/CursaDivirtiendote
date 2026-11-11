@@ -6,12 +6,14 @@ import {
   PROGRESS_EVENT_SCHEMA_VERSION,
   practiceOf,
   QuizAnsweredEventSchema,
-  receiptOutcome,
   SelfCheckDeclaredEventSchema,
   SettingRecordedEventSchema,
   TeardownVerifiedEventSchema,
   TerminalStepCompletedEventSchema,
+  VerificationRecordedEventSchema,
+  checkReceiptAgainstCourse,
   decodeReceipt,
+  resolveSettings,
   quizOf,
   xpAfterHints,
   type CourseManifest,
@@ -19,8 +21,10 @@ import {
   type Mission,
   type ProgressEvent,
   type ProgressEventOf,
+  type ReceiptWarning,
   type VerificationReceipt,
   type VerifierPurpose,
+  type VerifierSpec,
 } from '@reino/course-sdk';
 
 import { deriveCourse } from './course-progress.js';
@@ -46,13 +50,13 @@ interface Parser<T> {
   ): { success: true; data: T } | { success: false; error: { message: string } };
 }
 
-function base(context: BuilderContext) {
+function base(context: BuilderContext, at: string = context.clock().toISOString()) {
   return {
     schemaVersion: PROGRESS_EVENT_SCHEMA_VERSION,
     id: context.newId(),
     courseId: context.course.id,
     courseVersion: context.course.version,
-    at: context.clock().toISOString(),
+    at,
   };
 }
 
@@ -89,14 +93,14 @@ function hintPolicyOf(mission: Mission): HintPolicy | undefined {
   return quizOf(mission)?.hintPolicy;
 }
 
-/** Nonces of every receipt already carried by an event (any course). */
+/**
+ * Nonces of every receipt already accepted (`verification.recorded` of any course). The nonce
+ * check is the engine's job: `checkReceiptAgainstCourse` does not know the learner's history.
+ */
 export function usedReceiptNonces(events: readonly ProgressEvent[]): ReadonlySet<string> {
   const nonces = new Set<string>();
   for (const event of events) {
-    if (
-      (event.type === 'mission.completed' || event.type === 'teardown.verified') &&
-      event.receipt !== undefined
-    ) {
+    if (event.type === 'verification.recorded') {
       const decoded = decodeReceipt(event.receipt);
       if (decoded.ok) nonces.add(decoded.receipt.nonce);
     }
@@ -104,48 +108,57 @@ export function usedReceiptNonces(events: readonly ProgressEvent[]): ReadonlySet
   return nonces;
 }
 
-function assertReceipt(
-  context: BuilderContext,
-  missionId: string,
-  receipt: VerificationReceipt,
+/**
+ * Accepts a receipt for a mission or throws an {@link EngineError} whose `code` is the rejection
+ * reason (`checkReceiptAgainstCourse` reasons are kept as they are). Returns the warnings of the
+ * reconciliation (e.g. same-major version difference).
+ */
+function acceptReceipt(
+  input: ReceiptInput,
+  { mission, facts }: Scope,
   kind: VerifierPurpose,
-): void {
-  if (receipt.courseId !== context.course.id) {
+): readonly ReceiptWarning[] {
+  const { receipt } = input;
+  if (receipt.missionId !== mission.id) {
     throw new EngineError(
-      'receipt-wrong-course',
-      `The receipt belongs to course "${receipt.courseId}", not "${context.course.id}".`,
-    );
-  }
-  if (receipt.missionId !== missionId) {
-    throw new EngineError(
-      'receipt-wrong-mission',
-      `The receipt belongs to mission "${receipt.missionId}", not "${missionId}".`,
+      'mission-mismatch',
+      `The receipt belongs to mission "${receipt.missionId}", not "${mission.id}".`,
     );
   }
   if (receipt.kind !== kind) {
     throw new EngineError(
-      'receipt-wrong-kind',
+      'wrong-receipt-kind',
       `Expected a "${kind}" receipt, got "${receipt.kind}".`,
     );
   }
-  if (!receiptOutcome(receipt).passed) {
-    throw new EngineError(
-      'receipt-not-passed',
-      'The receipt does not report a passing verification.',
-    );
+  const settings = resolveSettings(input.course.settings ?? [], facts.settings);
+  const result = checkReceiptAgainstCourse(receipt, input.course, input.verifiers, settings);
+  if (!result.ok) {
+    throw new EngineError(result.reason, result.message, {
+      checkIds: result.checkIds,
+      settingKeys: result.settingKeys,
+    });
   }
-  if (usedReceiptNonces(context.events).has(receipt.nonce)) {
+  if (usedReceiptNonces(input.events).has(receipt.nonce)) {
     throw new EngineError('receipt-replayed', 'This receipt was already used.');
   }
+  return result.warnings;
 }
 
-function assertCanComplete({ facts, mission }: Scope): void {
-  if (facts.completions.has(mission.id)) {
-    throw new EngineError('already-completed', `Mission "${mission.id}" is already completed.`);
-  }
+function assertUnlocked({ facts, mission }: Scope): void {
   if (mission.prerequisites.some((id) => !facts.completions.has(id))) {
     throw new EngineError('mission-locked', `Mission "${mission.id}" has unmet prerequisites.`);
   }
+}
+
+function assertCanComplete(scope: Scope): void {
+  if (scope.facts.completions.has(scope.mission.id)) {
+    throw new EngineError(
+      'already-completed',
+      `Mission "${scope.mission.id}" is already completed.`,
+    );
+  }
+  assertUnlocked(scope);
 }
 
 function assertSettingsKnown(context: BuilderContext, { facts, mission }: Scope): void {
@@ -230,62 +243,91 @@ export interface ReceiptInput extends BuilderContext {
   readonly missionId: string;
   /** Receipt already decoded and validated with `decodeReceipt`. */
   readonly receipt: VerificationReceipt;
+  /** Verifier specs of the course (browser-safe part), to re-plan the checks of the receipt. */
+  readonly verifiers: readonly VerifierSpec[];
 }
 
-/**
- * `mission.completed` for practices and practice bosses, from a passing `verify` receipt of this
- * course and mission whose nonce was not used before. The receipt is stored encoded in the event.
- */
-export function createVerifiedMissionCompleted(
+/** Events to append for an accepted receipt, and the warnings of its reconciliation. */
+export interface ReceiptResult<E extends ProgressEvent> {
+  /**
+   * Always starts with `verification.recorded`; followed by the first-time event
+   * (`mission.completed` or `teardown.verified`) only when this receipt is the first of its kind.
+   */
+  readonly events: readonly [ProgressEventOf<'verification.recorded'>, ...E[]];
+  readonly warnings: readonly ReceiptWarning[];
+}
+
+function verificationEvent(
   input: ReceiptInput,
-): ProgressEventOf<'mission.completed'> {
-  const scope = scopeOf(input, input.missionId);
-  const { mission } = scope;
-  if (practiceOf(mission) === undefined) {
-    throw new EngineError('not-verifiable', `Mission "${mission.id}" has no verified practice.`);
-  }
-  assertReceipt(input, mission.id, input.receipt, 'verify');
-  assertCanComplete(scope);
-  assertSettingsKnown(input, scope);
-  return validated(MissionCompletedEventSchema, {
-    ...base(input),
-    type: 'mission.completed',
-    missionId: mission.id,
-    xp: mission.xp,
+  at: string,
+  kind: VerifierPurpose,
+): ProgressEventOf<'verification.recorded'> {
+  return validated(VerificationRecordedEventSchema, {
+    ...base(input, at),
+    type: 'verification.recorded',
+    missionId: input.missionId,
+    kind,
     receipt: encodeReceipt(input.receipt),
   });
 }
 
 /**
- * `teardown.verified` from a passing `teardown` receipt. The mission must define a teardown, be
- * completed, and not have its cleanup verified yet. The bonus XP is the one of the manifest.
+ * Events for a passing `verify` receipt of a practice or practice boss. The receipt is checked
+ * with `checkReceiptAgainstCourse` (course, mission, kind, major version, learner settings,
+ * required checks) and its nonce must be new. It always yields `verification.recorded`
+ * (re-verifications included); `mission.completed` (the only event that gives XP) is added only
+ * the first time, when the prerequisites are met. Verifying a completed mission again is NOT an
+ * error and adds no XP.
  */
-export function createTeardownVerified(input: ReceiptInput): ProgressEventOf<'teardown.verified'> {
-  const { mission, facts } = scopeOf(input, input.missionId);
-  const teardown = practiceOf(mission)?.teardown;
-  if (teardown === undefined) {
-    throw new EngineError('no-teardown', `Mission "${mission.id}" has no teardown.`);
-  }
-  assertReceipt(input, mission.id, input.receipt, 'teardown');
+export function createVerifiedMissionCompleted(
+  input: ReceiptInput,
+): ReceiptResult<ProgressEventOf<'mission.completed'>> {
+  const scope = scopeOf(input, input.missionId);
+  const warnings = acceptReceipt(input, scope, 'verify');
+  const at = input.clock().toISOString();
+  const recorded = verificationEvent(input, at, 'verify');
+  if (scope.facts.completions.has(scope.mission.id)) return { events: [recorded], warnings };
+  assertUnlocked(scope);
+  const completed = validated(MissionCompletedEventSchema, {
+    ...base(input, at),
+    type: 'mission.completed',
+    missionId: scope.mission.id,
+    xp: scope.mission.xp,
+    receipt: encodeReceipt(input.receipt),
+  });
+  return { events: [recorded, completed], warnings };
+}
+
+/**
+ * Events for a passing `teardown` receipt. The mission must be completed. It always yields
+ * `verification.recorded`; `teardown.verified` (the only event that gives the bonus XP, the one
+ * of the manifest) is added only the first time.
+ */
+export function createTeardownVerified(
+  input: ReceiptInput,
+): ReceiptResult<ProgressEventOf<'teardown.verified'>> {
+  const scope = scopeOf(input, input.missionId);
+  const { mission, facts } = scope;
+  const warnings = acceptReceipt(input, scope, 'teardown');
   if (!facts.completions.has(mission.id)) {
     throw new EngineError(
       'mission-not-completed',
       `Complete mission "${mission.id}" before its cleanup.`,
     );
   }
-  if (facts.teardowns.has(mission.id)) {
-    throw new EngineError(
-      'already-recorded',
-      `The cleanup of "${mission.id}" is already verified.`,
-    );
-  }
-  return validated(TeardownVerifiedEventSchema, {
-    ...base(input),
+  const at = input.clock().toISOString();
+  const recorded = verificationEvent(input, at, 'teardown');
+  if (facts.teardowns.has(mission.id)) return { events: [recorded], warnings };
+  // `acceptReceipt` rejected missions without teardown (`kind-mismatch`), so it is defined here.
+  const bonusXp = practiceOf(mission)?.teardown?.bonusXp ?? 0;
+  const verified = validated(TeardownVerifiedEventSchema, {
+    ...base(input, at),
     type: 'teardown.verified',
     missionId: mission.id,
-    bonusXp: teardown.bonusXp,
+    bonusXp,
     receipt: encodeReceipt(input.receipt),
   });
+  return { events: [recorded, verified], warnings };
 }
 
 export interface HintInput extends BuilderContext {

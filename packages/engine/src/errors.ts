@@ -1,3 +1,5 @@
+import type { ReceiptRejectionReason } from '@reino/course-sdk';
+
 /** Machine-readable reason of an {@link EngineError}. */
 export type EngineErrorCode =
   | 'invalid-argument'
@@ -13,12 +15,11 @@ export type EngineErrorCode =
   | 'unknown-setting'
   | 'unknown-self-check'
   | 'requires-receipt'
-  | 'not-verifiable'
-  | 'no-teardown'
-  | 'receipt-wrong-course'
-  | 'receipt-wrong-mission'
-  | 'receipt-wrong-kind'
-  | 'receipt-not-passed'
+  // Receipt rejections: the first group repeats the stable reasons of `checkReceiptAgainstCourse`.
+  | ReceiptRejectionReason
+  // Receipt rejections that only the engine can detect.
+  | 'mission-mismatch'
+  | 'wrong-receipt-kind'
   | 'receipt-replayed'
   | 'already-completed'
   | 'already-recorded'
@@ -35,10 +36,23 @@ export type EngineErrorCode =
  */
 export class EngineError extends Error {
   readonly code: EngineErrorCode;
+  /** Checks involved (`required-check-*` rejections). */
+  readonly checkIds: readonly string[] | undefined;
+  /** Settings involved (`settings-mismatch` rejection). */
+  readonly settingKeys: readonly string[] | undefined;
 
-  constructor(code: EngineErrorCode, message: string) {
+  constructor(
+    code: EngineErrorCode,
+    message: string,
+    details: {
+      checkIds?: readonly string[] | undefined;
+      settingKeys?: readonly string[] | undefined;
+    } = {},
+  ) {
     super(message);
     this.name = 'EngineError';
     this.code = code;
+    this.checkIds = details.checkIds;
+    this.settingKeys = details.settingKeys;
   }
 }

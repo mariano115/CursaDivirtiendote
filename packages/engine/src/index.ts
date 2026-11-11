@@ -47,6 +47,7 @@ export {
   type HintInput,
   type QuizAnswerInput,
   type ReceiptInput,
+  type ReceiptResult,
   type SelfCheckInput,
   type SettingInput,
   type TerminalStepInput,

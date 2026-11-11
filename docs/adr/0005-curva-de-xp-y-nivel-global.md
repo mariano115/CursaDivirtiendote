@@ -1,6 +1,6 @@
 # 0005. Curva de XP y nivel global
 
-- **Estado:** Propuesto
+- **Estado:** Propuesto (actualizado el 2026-11-11 por la adaptación al recibo v2, ADR-0006)
 - **Fecha:** 2026-11-11
 - **Tarea:** F1-05
 
@@ -59,9 +59,10 @@ Con esta curva el curso de AWS completo (~10.700 XP) termina en el **nivel 20**;
 
 ### Reglas que el motor fija junto con la curva
 
-- **Qué cuenta para la racha:** un día "activo" es un día calendario con al menos una **primera finalización de misión** (`mission.completed`; las repeticiones de una misión ya completada no cuentan). Los demás eventos (respuestas, pistas, limpiezas, ajustes) no mantienen la racha: así coincide con la condición `streak` de las insignias del SDK ("días consecutivos con al menos una misión completada"). La racha **sigue viva hasta el final del día siguiente** a la última actividad (`current` > 0 si la última actividad fue hoy o ayer); `longest` es la racha máxima histórica.
+- **Qué cuenta para la racha:** un día "activo" es un día calendario con al menos una **primera finalización de misión** (`mission.completed`; las repeticiones de una misión ya completada no cuentan). Los demás eventos (respuestas, pistas, limpiezas, ajustes y `verification.recorded`, o sea las re-verificaciones de una misión ya completada) no mantienen la racha: así coincide con la condición `streak` de las insignias del SDK ("días consecutivos con al menos una misión completada"). La racha **sigue viva hasta el final del día siguiente** a la última actividad (`current` > 0 si la última actividad fue hoy o ayer); `longest` es la racha máxima histórica.
 - **Día calendario:** se calcula en una zona horaria IANA recibida por parámetro (por defecto `UTC`) y el "hoy" también se recibe por parámetro. Los días se comparan como **números de día de calendario** (no restando horas), por lo que los días de 23 o 25 horas por horario de verano no rompen ni inventan rachas.
-- **Racha global:** sobre la actividad de todos los cursos juntos. Cada curso expone además la suya, y las insignias de un curso usan la de ese curso.
+- **Racha y XP global:** la racha global se calcula sobre la actividad de todos los cursos juntos y cada curso expone además la suya. Las insignias `streak` y `xp-total` usan por defecto la del curso que las declara; con `scope: 'global'` (contrato del SDK) usan la racha global y el XP global, que el motor calcula con todos los cursos que recibe `evaluateBadges(courses, events, options)`.
+- **Qué da XP:** solo `mission.completed` (una vez por misión: si hay dos, cuenta la primera) y `teardown.verified` (el bonus, una vez por misión). `verification.recorded` se emite por cada recibo aceptado, re-verificaciones incluidas, pero no da XP; alimenta las insignias `checks-passed` y `verifications` (ADR-0006).
 - **Eventos huérfanos:** un evento de un curso o misión que ya no está en los manifiestos (o una insignia o ajuste que ya no existe) no suma nada, se conserva en el store y se informa en `orphans`. Si el curso vuelve a cargarse, vuelve a contar.
 - **Orden y duplicados:** los eventos se ordenan por `at` (instante) y luego por `id`; los ids repetidos cuentan una vez. El resultado no depende del orden de llegada.
 

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { EngineError, MemoryProgressStore } from '../src/index.js';
 import { runProgressStoreConformance } from '../src/testing.js';
-import { forja } from './fixtures/courses.js';
+import { demo } from './fixtures/courses.js';
 import { createMissionCompleted, deriveProgress } from '../src/index.js';
 import { World } from './fixtures/helpers.js';
 
@@ -14,8 +14,15 @@ runProgressStoreConformance(() => new MemoryProgressStore({ clock }), {
 runProgressStoreConformance(() => new MemoryProgressStore({ clock }));
 
 describe('MemoryProgressStore specifics', () => {
-  const w = new World(forja);
-  const event = createMissionCompleted({ ...w.ctx(), missionId: 'repaso' });
+  const document = (events: unknown[]) =>
+    JSON.stringify({
+      format: 'reino-progress',
+      version: 1,
+      exportedAt: '2026-11-11T00:00:00.000Z',
+      events,
+    });
+  const w = new World(demo);
+  const event = createMissionCompleted({ ...w.ctx(), missionId: 'intro' });
 
   it('stamps exports with the injected clock', async () => {
     const store = new MemoryProgressStore({ clock });
@@ -68,7 +75,41 @@ describe('MemoryProgressStore specifics', () => {
   it('feeds deriveProgress end to end', async () => {
     const store = new MemoryProgressStore({ clock });
     await store.append(event);
-    const state = deriveProgress([forja], await store.all(), { now: clock() });
-    expect(state.courses.forja?.xp).toBe(60);
+    const state = deriveProgress([demo], await store.all(), { now: clock() });
+    expect(state.courses.demo?.xp).toBe(50);
+  });
+
+  it('a partial import keeps what is valid, reports the rest and, in replace mode, still replaces', async () => {
+    const store = new MemoryProgressStore({ clock, initial: [{ ...event, id: 'old' }] });
+    const next = { ...event, id: 'next' };
+    const summary = await store.import(
+      document([next, { ...event, id: 'bad', xp: -1 }, 42, { ...next }]),
+      { mode: 'replace' },
+    );
+    expect(summary).toMatchObject({ added: 1, skippedDuplicates: 1 });
+    expect(summary.rejected).toHaveLength(2);
+    expect(summary.rejected[0]).toMatchObject({ index: 1, id: 'bad' });
+    expect(summary.rejected[0]?.error).toMatch(/xp/);
+    expect((await store.all()).map((e) => e.id)).toEqual(['next']);
+  });
+
+  it('a document with only invalid events imports nothing but is not an error', async () => {
+    const store = new MemoryProgressStore({ clock });
+    const summary = await store.import(document([{ type: 'nope' }]));
+    expect(summary).toMatchObject({ added: 0, skippedDuplicates: 0 });
+    expect(summary.rejected).toHaveLength(1);
+  });
+
+  it('migrates old events on import when given migrations', async () => {
+    const old = { ...event, id: 'legacy', schemaVersion: 0 };
+    const bare = new MemoryProgressStore({ clock });
+    expect((await bare.import(document([old]))).rejected).toHaveLength(1);
+    const store = new MemoryProgressStore({
+      clock,
+      migrations: { 0: (raw) => ({ ...raw, schemaVersion: 1 }) },
+    });
+    const summary = await store.import(document([old]));
+    expect(summary).toMatchObject({ added: 1, rejected: [] });
+    expect((await store.all())[0]?.schemaVersion).toBe(1);
   });
 });

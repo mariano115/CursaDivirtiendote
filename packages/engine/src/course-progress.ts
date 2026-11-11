@@ -21,6 +21,8 @@ export interface MissionProgress {
   readonly xp: number;
   readonly completedAt: string | undefined;
   readonly hintsUsed: number;
+  /** Accepted receipts of the mission (`verification.recorded`), re-verifications included. */
+  readonly verificationCount: number;
   /** A verified cleanup (`teardown.verified`) exists for the mission. */
   readonly teardownVerified: boolean;
   readonly bonusXp: number;
@@ -129,6 +131,7 @@ export function deriveCourse(
         xp: completion?.event.xp ?? 0,
         completedAt: completion?.event.at,
         hintsUsed: facts.hints.get(mission.id)?.size ?? 0,
+        verificationCount: facts.verificationCounts.get(mission.id) ?? 0,
         teardownVerified: teardown !== undefined,
         bonusXp: teardown?.bonusXp ?? 0,
         missingSettings: declared.filter((key) => missingRequiredSettings.includes(key)),

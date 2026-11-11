@@ -1,8 +1,13 @@
-import { CourseManifestSchema, type ProgressEvent } from '@reino/course-sdk';
+import {
+  CourseManifestSchema,
+  validateCourse,
+  validationErrors,
+  type ProgressEvent,
+} from '@reino/course-sdk';
 import { describe, expect, it } from 'vitest';
 
 import { deriveProgress, EngineError, levelForXp } from '../src/index.js';
-import { demo, forja } from './fixtures/courses.js';
+import { demo, forja, forjaVerifiers } from './fixtures/courses.js';
 
 const NOW = '2026-11-10T20:00:00.000Z';
 const opts = { now: NOW };
@@ -46,6 +51,11 @@ function plain(
 }
 
 describe('fixtures', () => {
+  it('pass validateCourse without errors (level and boss gating, costs, verifiers)', () => {
+    expect(validationErrors(validateCourse(forja, { verifiers: forjaVerifiers }))).toEqual([]);
+    expect(validationErrors(validateCourse(demo, { verifiers: [] }))).toEqual([]);
+  });
+
   it('are valid manifests', () => {
     expect(() => CourseManifestSchema.parse(forja)).not.toThrow();
     expect(() => CourseManifestSchema.parse(demo)).not.toThrow();
@@ -66,9 +76,16 @@ describe('deriveProgress: empty and basic', () => {
     const c = courses.forja!;
     expect(c.xp).toBe(0);
     expect(c.rank).toEqual({ id: 'aprendiz', title: { es: 'Aprendiz' }, levelId: undefined });
-    expect(c.availableMissionIds).toEqual(['intro', 'repaso']);
-    expect(c.lockedMissionIds).toEqual(['trivia', 'consola', 'taller', 'jefe', 'guardian']);
-    expect(c.unlockedMissionIds).toEqual(['intro', 'repaso']);
+    expect(c.availableMissionIds).toEqual(['intro']);
+    expect(c.lockedMissionIds).toEqual([
+      'trivia',
+      'consola',
+      'taller',
+      'jefe',
+      'repaso',
+      'guardian',
+    ]);
+    expect(c.unlockedMissionIds).toEqual(['intro']);
     expect(c.completedMissionIds).toEqual([]);
     expect(c.missingRequiredSettings).toEqual(['plan']);
     expect(c.missions.intro?.missingSettings).toEqual(['plan']);
@@ -206,9 +223,9 @@ describe('deriveProgress: unlocking, levels and ranks', () => {
     const c = deriveProgress([forja], [done('intro', '2026-11-08T10:00:00Z', 100)], opts).courses
       .forja!;
     expect(c.completedMissionIds).toEqual(['intro']);
-    expect(c.availableMissionIds).toEqual(['trivia', 'consola', 'repaso']);
-    expect(c.lockedMissionIds).toEqual(['taller', 'jefe', 'guardian']);
-    expect(c.unlockedMissionIds).toEqual(['intro', 'trivia', 'consola', 'repaso']);
+    expect(c.availableMissionIds).toEqual(['trivia', 'consola']);
+    expect(c.lockedMissionIds).toEqual(['taller', 'jefe', 'repaso', 'guardian']);
+    expect(c.unlockedMissionIds).toEqual(['intro', 'trivia', 'consola']);
   });
 
   it('a level without boss completes with all its missions and grants its rank', () => {
@@ -462,5 +479,36 @@ describe('deriveProgress: two courses at once', () => {
     expect(() => deriveProgress([forja], [], { now: NOW, timeZone: 'Nope/Zone' })).toThrow(
       EngineError,
     );
+  });
+});
+
+describe('deriveProgress: verification.recorded', () => {
+  const recorded = (missionId: string, at: string, id: string): ProgressEvent =>
+    plain('verification.recorded', { missionId, kind: 'verify', receipt: 'x' }, at, id);
+
+  it('awards no XP, counts per mission and is never an activity for the streak', () => {
+    const events = [
+      done('intro', '2026-11-08T10:00:00Z', 100),
+      recorded('taller', '2026-11-09T10:00:00Z', 'v1'),
+      recorded('taller', '2026-11-10T10:00:00Z', 'v2'),
+    ];
+    const { courses } = deriveProgress([forja], events, opts);
+    const c = courses.forja!;
+    expect(c.xp).toBe(100);
+    expect(c.missions.taller).toMatchObject({ status: 'locked', verificationCount: 2, xp: 0 });
+    expect(c.missions.intro?.verificationCount).toBe(0);
+    // Only the completion of day 8 counts: the verifications of days 9 and 10 are not activity.
+    expect(c.streak).toMatchObject({ longest: 1, current: 0, lastActiveDay: '2026-11-08' });
+  });
+
+  it('a repeated verification event id counts once; one of an unknown mission is an orphan', () => {
+    const events = [
+      recorded('taller', '2026-11-09T10:00:00Z', 'v1'),
+      recorded('taller', '2026-11-09T10:00:00Z', 'v1'),
+      recorded('nope', '2026-11-09T11:00:00Z', 'v2'),
+    ];
+    const state = deriveProgress([forja], events, opts);
+    expect(state.courses.forja?.missions.taller?.verificationCount).toBe(1);
+    expect(state.orphans.map((o) => o.reason)).toEqual(['unknown-mission']);
   });
 });

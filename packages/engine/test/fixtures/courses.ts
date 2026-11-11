@@ -9,6 +9,7 @@ import {
   type CourseManifest,
   type I18nText,
   type VerificationReceipt,
+  type VerifierSpec,
 } from '@reino/course-sdk';
 
 const t = (es: string): I18nText => ({ es });
@@ -19,7 +20,6 @@ const practice = (verifierId: string, teardownBonus?: number) => ({
   mode: 'cli' as const,
   consoleAllowed: true,
   costRisk: 'none' as const,
-  freeTier: { services: ['x'], notes: t('n') },
   verifierId,
   ...(teardownBonus === undefined
     ? {}
@@ -179,29 +179,6 @@ export const forja: CourseManifest = defineCourse({
       },
     },
     {
-      id: 'b-unknown-level',
-      name: t('m'),
-      description: t('d'),
-      condition: { type: 'level-completed', levelId: 'nope' },
-    },
-    {
-      id: 'b-unknown-level-quiz',
-      name: t('m'),
-      description: t('d'),
-      condition: {
-        type: 'perfect-quizzes',
-        levelId: 'nope',
-        firstAttempt: false,
-        withoutHints: false,
-      },
-    },
-    {
-      id: 'b-unknown-level-td',
-      name: t('m'),
-      description: t('d'),
-      condition: { type: 'level-teardowns-verified', levelId: 'nope' },
-    },
-    {
       id: 'b-no-quiz-level',
       name: t('m'),
       description: t('d'),
@@ -339,7 +316,7 @@ export const forja: CourseManifest = defineCourse({
           kind: 'lesson',
           title: t('Repaso'),
           xp: 60,
-          prerequisites: [],
+          prerequisites: ['jefe'],
           ...common,
           content: md('repaso.md'),
         },
@@ -377,6 +354,30 @@ export const forja: CourseManifest = defineCourse({
   ],
 });
 
+/**
+ * `forja` plus badges that point to a level that does not exist. NOT valid for `validateCourse`
+ * (it would report `unknown-reference`): only for proving that the engine never throws on them.
+ */
+export const forjaWithBrokenBadges: CourseManifest = {
+  ...forja,
+  badges: [
+    ...forja.badges,
+    ...['level-completed', 'perfect-quizzes', 'level-teardowns-verified'].map(
+      (type, index): CourseManifest['badges'][number] => ({
+        id: `b-unknown-level-${String(index)}`,
+        name: t('m'),
+        description: t('d'),
+        condition:
+          type === 'perfect-quizzes'
+            ? { type, levelId: 'nope', firstAttempt: false, withoutHints: false }
+            : type === 'level-completed'
+              ? { type, levelId: 'nope' }
+              : { type: 'level-teardowns-verified', levelId: 'nope' },
+      }),
+    ),
+  ],
+};
+
 /** Second course. Its `intro` mission shares the id of a `forja` mission on purpose. */
 export const demo: CourseManifest = defineCourse({
   schemaVersion: 1,
@@ -392,6 +393,31 @@ export const demo: CourseManifest = defineCourse({
       name: t('m'),
       description: t('d'),
       condition: { type: 'mission-completed', missionId: 'intro' },
+    },
+    // Twins with the same thresholds: only the global ones can see other courses.
+    {
+      id: 'demo-global-xp',
+      name: t('m'),
+      description: t('d'),
+      condition: { type: 'xp-total', minXp: 480, scope: 'global' },
+    },
+    {
+      id: 'demo-course-xp',
+      name: t('m'),
+      description: t('d'),
+      condition: { type: 'xp-total', minXp: 480, scope: 'course' },
+    },
+    {
+      id: 'demo-global-streak',
+      name: t('m'),
+      description: t('d'),
+      condition: { type: 'streak', days: 2, scope: 'global' },
+    },
+    {
+      id: 'demo-course-streak',
+      name: t('m'),
+      description: t('d'),
+      condition: { type: 'streak', days: 2 },
     },
   ],
   levels: [
@@ -424,20 +450,58 @@ export const demo: CourseManifest = defineCourse({
   ],
 });
 
+type LocalCheck = Extract<VerifierSpec['checks'][number], { source: 'local' }>;
+
+const check = (
+  id: string,
+  severity: 'required' | 'optional',
+  extra: Partial<LocalCheck> = {},
+): LocalCheck => ({
+  id,
+  source: 'local',
+  severity,
+  title: t(id),
+  ...extra,
+});
+
+const spec = (id: string, purpose: 'verify' | 'teardown', paidCheck: boolean): VerifierSpec => ({
+  id,
+  purpose,
+  readOnly: true,
+  requiredPermissions: [],
+  checks: [
+    check('c1', 'required'),
+    check('c2', 'optional'),
+    // Only applies to the paid plan, so it is skipped as not-applicable on the free one.
+    ...(paidCheck
+      ? [check('c3', 'required', { appliesWhen: [{ setting: 'plan', in: ['paid'] }] })]
+      : []),
+  ],
+});
+
+/** Verifier specs of `forja` (browser-safe part): `c1` required, `c2` optional, `c3` paid only. */
+export const forjaVerifiers: VerifierSpec[] = [
+  spec('taller-verify', 'verify', true),
+  spec('taller-verify-teardown', 'teardown', false),
+  spec('jefe-verify', 'verify', false),
+  spec('jefe-verify-teardown', 'teardown', false),
+];
+
 export function receipt(overrides: Partial<VerificationReceipt> = {}): VerificationReceipt {
   return {
-    v: 1,
+    v: 2,
     courseId: 'forja',
     courseVersion: '1.2.0',
     missionId: 'taller',
     kind: 'verify',
+    settings: { plan: 'free', nick: 'anon' },
     checks: [
       { id: 'c1', status: 'passed', severity: 'required' },
       { id: 'c2', status: 'passed', severity: 'optional' },
     ],
     issuedAt: '2026-11-10T10:00:00.000Z',
     cliVersion: '1.0.0',
-    accountHash: 'a'.repeat(64),
+    subjectHash: 'a'.repeat(64),
     nonce: 'nonce-0000000001',
     ...overrides,
   };
