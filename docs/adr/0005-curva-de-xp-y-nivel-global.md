@@ -1,6 +1,6 @@
 # 0005. Curva de XP y nivel global
 
-- **Estado:** Propuesto (actualizado el 2026-11-11 por la adaptación al recibo v2, ADR-0006, y por la corrección de la revisión independiente: dominio de la curva, ids únicos, coherencia con el manifiesto y fechas inválidas)
+- **Estado:** Aceptado en el CHECKPOINT 1 (actualizado el 2026-11-11 por la adaptación al recibo v2, ADR-0006, y por la corrección de la revisión independiente: dominio de la curva, ids únicos, coherencia con el manifiesto y fechas inválidas)
 - **Fecha:** 2026-11-11
 - **Tarea:** F1-05
 
