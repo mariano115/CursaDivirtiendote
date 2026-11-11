@@ -1,6 +1,54 @@
-// @reino/engine — gamification engine (task F1-05, implemented by engine-dev).
-//
-// It consumes the contracts of @reino/course-sdk (CourseManifest, ProgressEvent, ProgressStore,
-// BadgeDefinition, VerificationReceipt...) and derives progress from events. It must not know
-// anything about a specific course (AWS or otherwise), React or the browser.
-export {};
+/**
+ * @reino/engine — gamification engine of Reino de la Nube.
+ *
+ * Pure TypeScript, course-agnostic, browser and Node safe. Progress is derived from events
+ * (docs/adr/0002); the engine never reads the system clock nor generates ids by itself.
+ */
+export { EngineError, type EngineErrorCode } from './errors.js';
+export type { Clock, IdGenerator, Instant } from './time.js';
+export {
+  DEFAULT_LEVEL_CURVE,
+  levelForXp,
+  levelProgress,
+  xpForLevel,
+  type LevelCurve,
+  type LevelProgressInfo,
+} from './curve.js';
+export { computeStreak, type StreakOptions, type StreakState } from './streak.js';
+export type { Orphan, OrphanReason } from './normalize.js';
+export type {
+  CourseProgress,
+  EarnedBadge,
+  LevelProgress,
+  MissionProgress,
+  MissionStatus,
+  RankInfo,
+  SkillProgress,
+} from './course-progress.js';
+export {
+  deriveProgress,
+  type DeriveOptions,
+  type DerivedProgress,
+  type GlobalProgress,
+} from './derive.js';
+export { evaluateBadges, type EvaluateBadgesOptions } from './badges.js';
+export {
+  createHintUsed,
+  createMissionCompleted,
+  createQuizAnswered,
+  createSelfCheckDeclared,
+  createSettingRecorded,
+  createTeardownVerified,
+  createTerminalStepCompleted,
+  createVerifiedMissionCompleted,
+  usedReceiptNonces,
+  type BuilderContext,
+  type CompleteMissionInput,
+  type HintInput,
+  type QuizAnswerInput,
+  type ReceiptInput,
+  type SelfCheckInput,
+  type SettingInput,
+  type TerminalStepInput,
+} from './builders.js';
+export { MemoryProgressStore, type MemoryProgressStoreOptions } from './store.js';
