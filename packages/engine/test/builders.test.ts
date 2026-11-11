@@ -238,7 +238,7 @@ describe('verified missions and receipts', () => {
     const w = unlocked();
     w.verify(receipt());
     // Even if the log somehow lacked the prerequisites, the mission is already completed.
-    const onlyTaller = new World(forja);
+    const onlyTaller = new World(forja, undefined, 'other');
     onlyTaller.events = w.events.filter(
       (e) => e.type === 'setting.recorded' || ('missionId' in e && e.missionId === 'taller'),
     );

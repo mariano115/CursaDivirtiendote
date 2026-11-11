@@ -18,7 +18,7 @@ function badgeIds(world: World, timeZone?: string): string[] {
     newId: sequentialIds('badge'),
     ...(timeZone === undefined ? {} : { timeZone }),
   })
-    .map((e) => e.badgeId)
+    .events.map((e) => e.badgeId)
     .sort();
 }
 
@@ -83,7 +83,20 @@ describe('evaluateBadges: atoms', () => {
   it('a hint revealed after the completion does not count against it', () => {
     const w = new World(forja);
     levelOne(w);
-    w.add((c) => createHintUsed({ ...c, missionId: 'trivia', hintId: 'h1' }));
+    // The builder refuses hints on a completed mission, so write the late event by hand (e.g. an
+    // import from a device that was behind).
+    w.events.push({
+      schemaVersion: 1,
+      id: 'late-hint',
+      courseId: 'forja',
+      courseVersion: '1.2.0',
+      at: w.now,
+      type: 'hint.used',
+      missionId: 'trivia',
+      hintId: 'h1',
+      targetId: 'q1',
+      xpCost: 20,
+    });
     expect(badgeIds(w)).toContain('b-no-hints');
   });
 
@@ -303,7 +316,7 @@ describe('evaluateBadges: streak, setting and bookkeeping', () => {
     const first = evaluateBadges([forja], w.events, {
       clock: () => new Date(w.now),
       newId: sequentialIds('b'),
-    });
+    }).events;
     expect(first.length).toBeGreaterThan(0);
     expect(new Set(first.map((e) => e.badgeId)).size).toBe(first.length);
     for (const event of first) {
@@ -335,11 +348,13 @@ describe('evaluateBadges: streak, setting and bookkeeping', () => {
     const clock = () => new Date(w.now);
     expect(
       evaluateBadges([forja], mixed, { clock, newId: sequentialIds('x') })
-        .map((e) => e.badgeId)
+        .events.map((e) => e.badgeId)
         .sort(),
     ).toEqual(badgeIds(w));
     expect(
-      evaluateBadges([demo], mixed, { clock, newId: sequentialIds('y') }).map((e) => e.badgeId),
+      evaluateBadges([demo], mixed, { clock, newId: sequentialIds('y') }).events.map(
+        (e) => e.badgeId,
+      ),
     ).toEqual(['demo-first']);
   });
 
@@ -352,7 +367,7 @@ describe('evaluateBadges: streak, setting and bookkeeping', () => {
     const clock = () => new Date('2026-11-02T18:00:00.000Z');
     const earned = (courses: Parameters<typeof evaluateBadges>[0]) =>
       evaluateBadges(courses, events, { clock, newId: sequentialIds('g') })
-        .map((e) => e.badgeId)
+        .events.map((e) => e.badgeId)
         .sort();
     const demoBadges = earned([forja, demo]).filter((id) => id.startsWith('demo-'));
     // 450 + 50 >= 480 and two consecutive days across courses.

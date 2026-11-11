@@ -49,11 +49,82 @@ describe('level curve', () => {
     }
   });
 
-  it('treats negative and NaN XP as zero and floors fractions', () => {
-    expect(levelForXp(-50)).toBe(1);
-    expect(levelForXp(Number.NaN)).toBe(1);
+  it('floors fractions of XP', () => {
     expect(levelForXp(99.9)).toBe(1);
     expect(levelForXp(100.5)).toBe(2);
+    expect(levelProgress(100.9).xp).toBe(100);
+  });
+
+  it('I1: rejects XP that is negative, NaN, infinite or beyond the safe range', () => {
+    const bad = [
+      -1,
+      -0.5,
+      Number.NaN,
+      Infinity,
+      -Infinity,
+      1e20,
+      1e300,
+      Number.MAX_SAFE_INTEGER + 1,
+    ];
+    for (const xp of bad) {
+      for (const run of [() => levelForXp(xp), () => levelProgress(xp)]) {
+        expect(run).toThrow(expect.objectContaining({ code: 'invalid-argument' }) as Error);
+      }
+    }
+  });
+
+  it('I1: rejects levels that are not safe positive integers or whose XP is not exact', () => {
+    const bad = [0, -3, 1.5, Number.NaN, Infinity, 2 ** 53, 2 ** 40, 1e300];
+    for (const level of bad) {
+      expect(() => xpForLevel(level)).toThrow(
+        expect.objectContaining({ code: 'invalid-argument' }) as Error,
+      );
+    }
+    // Default curve: level 18.000.000 is exact, 19.000.000 would be above MAX_SAFE_INTEGER.
+    const n = 18_000_000n;
+    expect(BigInt(xpForLevel(18_000_000))).toBe(100n * (n - 1n) + 25n * (n - 1n) * (n - 2n));
+    expect(() => xpForLevel(19_000_000)).toThrow(/MAX_SAFE_INTEGER/);
+  });
+
+  it('I1: terminates and is exact at the top of the safe range', () => {
+    const max = BigInt(Number.MAX_SAFE_INTEGER);
+    const cum = (n: bigint, c: { firstLevelCost: number; costIncrement: number }) =>
+      n * BigInt(c.firstLevelCost) + (BigInt(c.costIncrement) * n * (n - 1n)) / 2n;
+    for (const curve of [
+      DEFAULT_LEVEL_CURVE,
+      { firstLevelCost: 1, costIncrement: 1 },
+      { firstLevelCost: 1000, costIncrement: 0 },
+    ]) {
+      const level = levelForXp(Number.MAX_SAFE_INTEGER, curve);
+      expect(Number.isSafeInteger(level)).toBe(true);
+      expect(cum(BigInt(level) - 1n, curve) <= max).toBe(true);
+      expect(cum(BigInt(level), curve) > max).toBe(true);
+    }
+    // With a cap the result is the cap.
+    expect(levelForXp(Number.MAX_SAFE_INTEGER, { ...DEFAULT_LEVEL_CURVE, maxLevel: 5 })).toBe(5);
+    // Level 2^53 would not be a safe integer: refused rather than approximated.
+    expect(() =>
+      levelForXp(Number.MAX_SAFE_INTEGER, { firstLevelCost: 1, costIncrement: 0 }),
+    ).toThrow(expect.objectContaining({ code: 'invalid-argument' }) as Error);
+  });
+
+  it('I1: finds the exact level around many thresholds, large ones included', () => {
+    for (const level of [2, 3, 50, 1_000, 123_456, 1_000_000, 10_000_000, 18_000_000]) {
+      const start = xpForLevel(level);
+      expect(levelForXp(start)).toBe(level);
+      expect(levelForXp(start - 1)).toBe(level - 1);
+      expect(levelForXp(start + 1)).toBe(level);
+    }
+  });
+
+  it('I1: levelProgress needs the exact XP of the next level, so it refuses the very top', () => {
+    expect(() => levelProgress(Number.MAX_SAFE_INTEGER)).toThrow(
+      expect.objectContaining({ code: 'invalid-argument' }) as Error,
+    );
+    // With a cap there is no next level, so the top of the range is fine.
+    const capped = { ...DEFAULT_LEVEL_CURVE, maxLevel: 5 };
+    expect(levelProgress(Number.MAX_SAFE_INTEGER, capped).level).toBe(5);
+    expect(levelProgress(1_000_000_000_000).level).toBeGreaterThan(1000);
   });
 
   it('rejects infinite XP and bad levels', () => {
@@ -80,6 +151,19 @@ describe('level curve', () => {
       nextLevelXp: undefined,
       xpToNext: undefined,
       fraction: 1,
+      xpIntoLevel: 200,
+    });
+  });
+
+  it('M3: at the cap xpIntoLevel is limited to the cost of the last level', () => {
+    const curve = { ...DEFAULT_LEVEL_CURVE, maxLevel: 5 }; // level 5 costs 100 + 50 * 4 = 300
+    expect(levelProgress(700, curve).xpIntoLevel).toBe(0);
+    expect(levelProgress(850, curve).xpIntoLevel).toBe(150);
+    expect(levelProgress(1000, curve).xpIntoLevel).toBe(300);
+    expect(levelProgress(999_999, curve)).toMatchObject({ xpIntoLevel: 300, xp: 999_999 });
+    expect(levelProgress(5, { firstLevelCost: 10, costIncrement: 0, maxLevel: 1 })).toMatchObject({
+      level: 1,
+      xpIntoLevel: 5,
     });
   });
 
@@ -90,6 +174,9 @@ describe('level curve', () => {
       { firstLevelCost: 100, costIncrement: -1 },
       { firstLevelCost: 100, costIncrement: 0.5 },
       { firstLevelCost: 100, costIncrement: 10, maxLevel: 0 },
+      { firstLevelCost: 1e300, costIncrement: 10 },
+      { firstLevelCost: 100, costIncrement: 2 ** 60 },
+      { firstLevelCost: 100, costIncrement: 10, maxLevel: 1e300 },
     ];
     for (const curve of bad) {
       expect(() => levelForXp(10, curve)).toThrow(/must be/);

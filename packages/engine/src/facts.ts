@@ -1,5 +1,8 @@
 import {
+  allMissions,
   decodeReceipt,
+  practiceOf,
+  type CourseManifest,
   type ProgressEventOf,
   type ProgressEvent,
   type VerificationReceipt,
@@ -8,10 +11,37 @@ import {
 type Completed = ProgressEventOf<'mission.completed'>;
 type Teardown = ProgressEventOf<'teardown.verified'>;
 
+/** Why the XP of an event was trimmed or the event was left out (see ADR-0005). */
+export type InconsistencyReason =
+  /** `mission.completed` carried more XP than the manifest: counted as the manifest's XP. */
+  | 'xp-capped'
+  /** `teardown.verified` of a mission that defines no cleanup: ignored. */
+  | 'teardown-not-defined'
+  /** `teardown.verified` of a mission that is not completed (or completed later): ignored. */
+  | 'teardown-before-completion'
+  /** `teardown.verified` carried more bonus than the manifest: counted as the manifest's bonus. */
+  | 'bonus-capped';
+
+/** An event whose data does not agree with the manifest; it was trimmed or ignored. */
+export interface Inconsistency {
+  readonly event: ProgressEvent;
+  readonly reason: InconsistencyReason;
+  /** XP the event contributes after the rule (0 when ignored). */
+  readonly countedXp: number;
+}
+
 export interface CompletionFact {
   readonly event: Completed;
+  /** XP that counts: `min(event.xp, manifest XP)`. */
+  readonly xp: number;
   /** No hint revealed before the completion (neither in `hint.used` nor in `hintsUsed`). */
   readonly withoutHints: boolean;
+}
+
+export interface TeardownFact {
+  readonly event: Teardown;
+  /** Bonus that counts: `min(event.bonusXp, manifest bonus)`. */
+  readonly bonusXp: number;
 }
 
 export interface VerificationFact {
@@ -23,8 +53,8 @@ export interface VerificationFact {
 export interface CourseFacts {
   /** First `mission.completed` per mission: later ones never count. */
   readonly completions: ReadonlyMap<string, CompletionFact>;
-  /** First `teardown.verified` per mission. */
-  readonly teardowns: ReadonlyMap<string, Teardown>;
+  /** First valid `teardown.verified` per mission (mission defines a cleanup and is completed). */
+  readonly teardowns: ReadonlyMap<string, TeardownFact>;
   readonly answers: ReadonlyMap<string, readonly ProgressEventOf<'quiz.answered'>[]>;
   /** Distinct hints revealed, per mission (first `hint.used` per hint id). */
   readonly hints: ReadonlyMap<string, ReadonlyMap<string, ProgressEventOf<'hint.used'>>>;
@@ -38,6 +68,8 @@ export interface CourseFacts {
   readonly verifications: readonly VerificationFact[];
   /** Every `verification.recorded` event per mission, decodable or not. */
   readonly verificationCounts: ReadonlyMap<string, number>;
+  /** Events trimmed or ignored because they disagree with the manifest. */
+  readonly inconsistencies: readonly Inconsistency[];
 }
 
 function push<K, V>(map: Map<K, V[]>, key: K, value: V): void {
@@ -46,9 +78,20 @@ function push<K, V>(map: Map<K, V[]>, key: K, value: V): void {
   else list.push(value);
 }
 
-export function collectFacts(events: readonly ProgressEvent[]): CourseFacts {
+/**
+ * Reads the events of one course (sorted, deduplicated, non-orphan) against its manifest. XP is
+ * `min(event, manifest)` and a cleanup only counts if the mission defines one and was completed
+ * (at or before the cleanup). Completing a mission with unmet prerequisites still counts.
+ */
+export function collectFacts(
+  course: CourseManifest,
+  events: readonly ProgressEvent[],
+): CourseFacts {
+  const missionsById = new Map(allMissions(course).map((mission) => [mission.id, mission]));
+  const inconsistencies: Inconsistency[] = [];
+  const pendingTeardowns: Teardown[] = [];
   const completions = new Map<string, CompletionFact>();
-  const teardowns = new Map<string, Teardown>();
+  const teardowns = new Map<string, TeardownFact>();
   const answers = new Map<string, ProgressEventOf<'quiz.answered'>[]>();
   const hints = new Map<string, Map<string, ProgressEventOf<'hint.used'>>>();
   const steps = new Map<string, Set<string>>();
@@ -63,14 +106,18 @@ export function collectFacts(events: readonly ProgressEvent[]): CourseFacts {
       case 'mission.completed':
         if (!completions.has(event.missionId)) {
           const revealed = hints.get(event.missionId)?.size ?? 0;
+          const manifestXp = missionsById.get(event.missionId)?.xp ?? 0;
+          const xp = Math.max(0, Math.min(event.xp, manifestXp));
+          if (xp < event.xp) inconsistencies.push({ event, reason: 'xp-capped', countedXp: xp });
           completions.set(event.missionId, {
             event,
+            xp,
             withoutHints: revealed === 0 && (event.hintsUsed ?? 0) === 0,
           });
         }
         break;
       case 'teardown.verified':
-        if (!teardowns.has(event.missionId)) teardowns.set(event.missionId, event);
+        pendingTeardowns.push(event); // needs the completions, so it is resolved after the loop
         break;
       case 'verification.recorded': {
         verificationCounts.set(event.missionId, (verificationCounts.get(event.missionId) ?? 0) + 1);
@@ -107,6 +154,25 @@ export function collectFacts(events: readonly ProgressEvent[]): CourseFacts {
         break;
     }
   }
+  for (const event of pendingTeardowns) {
+    const mission = missionsById.get(event.missionId);
+    const defined = mission === undefined ? undefined : practiceOf(mission)?.teardown;
+    if (defined === undefined) {
+      inconsistencies.push({ event, reason: 'teardown-not-defined', countedXp: 0 });
+      continue;
+    }
+    const completion = completions.get(event.missionId);
+    if (completion === undefined || Date.parse(completion.event.at) > Date.parse(event.at)) {
+      inconsistencies.push({ event, reason: 'teardown-before-completion', countedXp: 0 });
+      continue;
+    }
+    if (teardowns.has(event.missionId)) continue; // a repetition: only the first one counts
+    const bonusXp = Math.max(0, Math.min(event.bonusXp, defined.bonusXp));
+    if (bonusXp < event.bonusXp) {
+      inconsistencies.push({ event, reason: 'bonus-capped', countedXp: bonusXp });
+    }
+    teardowns.set(event.missionId, { event, bonusXp });
+  }
   return {
     completions,
     teardowns,
@@ -118,5 +184,6 @@ export function collectFacts(events: readonly ProgressEvent[]): CourseFacts {
     badges,
     verifications,
     verificationCounts,
+    inconsistencies,
   };
 }

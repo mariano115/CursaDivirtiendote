@@ -121,16 +121,46 @@ describe('computeStreak', () => {
     );
   });
 
-  it('accepts a Date as now and tolerates activity in the future', () => {
-    // Clock skew: an activity "tomorrow" does not break the streak.
-    const state = computeStreak(['2026-11-11T10:00:00Z'], {
+  it('accepts a Date as now', () => {
+    const state = computeStreak(['2026-11-10T10:00:00Z'], {
       now: new Date('2026-11-10T12:00:00Z'),
     });
-    expect(state).toMatchObject({ current: 1, activeToday: false });
-    const alive = computeStreak(['2026-11-11T10:00:00Z'], {
-      now: new Date('2026-11-10T12:00:00Z'),
+    expect(state).toMatchObject({ current: 1, longest: 1, activeToday: true });
+  });
+
+  it('M1: days after today count for neither the current nor the longest streak', () => {
+    // "Today" is the 10th; the activity of the 11th and 12th is in the future (clock skew).
+    const now = new Date('2026-11-10T12:00:00Z');
+    const onlyFuture = computeStreak(['2026-11-11T10:00:00Z'], { now });
+    expect(onlyFuture).toEqual({
+      current: 0,
+      longest: 0,
+      lastActiveDay: undefined,
+      activeToday: false,
     });
-    expect(alive.current).toBe(1);
+    const mixed = computeStreak(
+      ['2026-11-09T10:00:00Z', '2026-11-11T10:00:00Z', '2026-11-12T10:00:00Z'],
+      { now },
+    );
+    expect(mixed).toEqual({
+      current: 1,
+      longest: 1,
+      lastActiveDay: '2026-11-09',
+      activeToday: false,
+    });
+    const withToday = computeStreak(['2026-11-10T01:00:00Z', '2026-11-11T10:00:00Z'], { now });
+    expect(withToday).toMatchObject({ current: 1, longest: 1, activeToday: true });
+  });
+
+  it('I4: an invalid now or activity instant is a typed invalid-argument error', () => {
+    for (const now of ['nope', new Date(Number.NaN)]) {
+      expect(() => computeStreak([], { now })).toThrow(
+        expect.objectContaining({ code: 'invalid-argument' }) as Error,
+      );
+    }
+    expect(() => computeStreak(['not a date'], { now: '2026-11-10T12:00:00Z' })).toThrow(
+      expect.objectContaining({ code: 'invalid-argument' }) as Error,
+    );
   });
 
   it('rejects an unknown time zone', () => {

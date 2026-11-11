@@ -7,8 +7,21 @@ export type IdGenerator = () => string;
 /** An instant given as a `Date` or as an ISO 8601 string. */
 export type Instant = Date | string;
 
+/**
+ * Milliseconds since the epoch of an instant. Throws `EngineError('invalid-argument')` if it is not
+ * a valid date, so an invalid "now" never turns into a `RangeError` or a silent epoch 0.
+ */
 export function toMillis(instant: Instant): number {
-  return typeof instant === 'string' ? Date.parse(instant) : instant.getTime();
+  const millis = typeof instant === 'string' ? Date.parse(instant) : instant.getTime();
+  if (Number.isNaN(millis)) {
+    throw new EngineError('invalid-argument', 'The instant is not a valid date.');
+  }
+  return millis;
+}
+
+/** ISO 8601 string of an instant; throws `invalid-argument` if it is not a valid date. */
+export function toIso(instant: Instant): string {
+  return new Date(toMillis(instant)).toISOString();
 }
 
 const formatters = new Map<string, Intl.DateTimeFormat>();

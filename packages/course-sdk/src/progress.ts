@@ -296,7 +296,11 @@ export interface ImportSummary {
  * localStorage/IndexedDB (web), or whatever a bigger host site uses.
  */
 export interface ProgressStore {
-  /** Appends one event. Must ignore an event whose `id` is already stored. */
+  /**
+   * Appends one event. An event whose `id` is already stored is ignored when it is
+   * identical; when its content differs the store must keep the stored one and may
+   * either ignore or reject the new one, never replace.
+   */
   append(event: ProgressEvent): Promise<void>;
   /** All events in append order. */
   all(): Promise<readonly ProgressEvent[]>;

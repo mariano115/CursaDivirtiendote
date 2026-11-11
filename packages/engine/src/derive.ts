@@ -12,9 +12,10 @@ import {
   type LevelCurve,
   type LevelProgressInfo,
 } from './curve.js';
-import { normalizeEvents, type Orphan } from './normalize.js';
+import type { Inconsistency } from './facts.js';
+import { normalizeEvents, type DuplicateConflict, type Orphan } from './normalize.js';
 import { computeStreak, type StreakState } from './streak.js';
-import { assertTimeZone, type Instant } from './time.js';
+import { assertTimeZone, toMillis, type Instant } from './time.js';
 
 export interface DeriveOptions {
   /** The current instant; decides which day is "today" for the current streak. */
@@ -40,14 +41,29 @@ export interface DerivedProgress {
   /** Progress per course id. A course never sees the events of another one. */
   readonly courses: Readonly<Record<string, CourseProgress>>;
   readonly global: GlobalProgress;
-  /** Events of unknown courses or missions: not counted, still in the store. */
+  /**
+   * Events left out of the derivation: unknown courses, missions, badges or settings, and events
+   * with an invalid `at` (`invalid-time`). They are not counted but stay in the store.
+   */
   readonly orphans: readonly Orphan[];
+  /**
+   * Event ids are unique across all courses. Events that share an id with another one of
+   * different content: the first (in the deterministic order) counts, these were discarded.
+   * Identical repetitions are ignored silently.
+   */
+  readonly duplicates: readonly DuplicateConflict[];
+  /**
+   * Events that disagree with the manifest and were trimmed (`xp-capped`, `bonus-capped`) or
+   * ignored (`teardown-not-defined`, `teardown-before-completion`). Not mixed with `orphans`.
+   */
+  readonly inconsistencies: readonly Inconsistency[];
 }
 
 /**
  * Derives the whole progress state from events (docs/adr/0002). Pure, deterministic and
- * idempotent: events are sorted by `at` then `id`, repeated ids count once, and the order of
- * arrival does not matter.
+ * idempotent: events are sorted by `at` then `id`, repeated ids count once (a repetition with
+ * other content is reported in `duplicates`), and the order of arrival does not matter. Throws
+ * `EngineError('invalid-argument')` if `options.now` is not a valid date.
  */
 export function deriveProgress(
   courses: readonly CourseManifest[],
@@ -56,15 +72,18 @@ export function deriveProgress(
 ): DerivedProgress {
   const timeZone = options.timeZone ?? 'UTC';
   assertTimeZone(timeZone);
+  toMillis(options.now); // fail early, with a typed error, if "now" is invalid
   const streakOptions = { now: options.now, timeZone };
-  const { byCourse, orphans } = normalizeEvents(courses, events);
+  const { byCourse, orphans, duplicates } = normalizeEvents(courses, events);
 
   const result: Record<string, CourseProgress> = {};
   const activity: string[] = [];
+  const inconsistencies: Inconsistency[] = [];
   for (const course of courses) {
     const { progress, facts } = deriveCourse(course, byCourse.get(course.id) ?? [], streakOptions);
     result[course.id] = progress;
     activity.push(...activityOf(facts));
+    inconsistencies.push(...facts.inconsistencies);
   }
 
   const all = Object.values(result);
@@ -84,5 +103,7 @@ export function deriveProgress(
       ),
     },
     orphans,
+    duplicates,
+    inconsistencies,
   };
 }

@@ -10,43 +10,81 @@ import {
 } from '@reino/course-sdk';
 
 import { EngineError } from './errors.js';
+import { sameEventContent } from './normalize.js';
 import type { Clock } from './time.js';
+
+/** An imported event that was skipped because its id is taken by an event with other content. */
+export interface ConflictingImport {
+  /** Position of the event among the valid events of the document (rejected ones excluded). */
+  readonly index: number;
+  readonly id: string;
+  /** The skipped event of the document. */
+  readonly event: ProgressEvent;
+}
+
+/** `ImportSummary` of the contract plus the engine's split of the skipped repetitions. */
+export interface MemoryImportSummary extends ImportSummary {
+  /** `skippedDuplicates` = `identicalDuplicates` + `conflicts.length`. */
+  readonly identicalDuplicates: number;
+  /** Same id, different content: the stored event was kept and these were skipped. Never silent. */
+  readonly conflicts: readonly ConflictingImport[];
+}
 
 export interface MemoryProgressStoreOptions {
   /** Provides `exportedAt` for exports. The engine never reads the system clock itself. */
   readonly clock: Clock;
-  /** Events the store starts with (validated; repeated ids are ignored). */
+  /** Events the store starts with (validated; identical repeated ids are ignored, a conflicting one throws). */
   readonly initial?: readonly ProgressEvent[];
   /** Event migrations used by `import` (default: the registry of `@reino/course-sdk`). */
   readonly migrations?: ProgressEventMigrations;
 }
 
 /**
- * In-memory {@link ProgressStore}: append-only, ignores repeated ids, JSON export and import.
- * `import` rejects a document that is not a valid export; invalid events inside a valid one are
+ * In-memory {@link ProgressStore}: append-only, JSON export and import. Event ids are unique: an
+ * `append` of an id that is already stored is a no-op if the content is identical and throws
+ * `EngineError('duplicate-event-id')` if it differs. `import` rejects a document that is not a valid export; invalid events inside a valid one are
  * skipped and reported in `ImportSummary.rejected`.
  */
 export class MemoryProgressStore implements ProgressStore {
   readonly #clock: Clock;
   readonly #migrations: ProgressEventMigrations | undefined;
   readonly #events: ProgressEvent[] = [];
-  readonly #ids = new Set<string>();
+  readonly #byId = new Map<string, ProgressEvent>();
   readonly #listeners = new Set<(event: ProgressEvent) => void>();
 
   constructor(options: MemoryProgressStoreOptions) {
     this.#clock = options.clock;
     this.#migrations = options.migrations;
-    for (const event of options.initial ?? []) this.#add(event);
+    for (const event of options.initial ?? []) this.#addStrict(event);
   }
 
-  /** Returns the stored copy, or `undefined` if the id was already there. */
-  #add(raw: ProgressEvent): ProgressEvent | undefined {
+  /** Adds the event, or reports that the id was already there (identical or conflicting). */
+  #add(
+    raw: ProgressEvent,
+  ):
+    | { kind: 'added' | 'identical'; event: ProgressEvent }
+    | { kind: 'conflict'; event: ProgressEvent } {
     const parsed = parseProgressEvent(raw);
     if (!parsed.ok) throw new EngineError('invalid-event', parsed.error);
-    if (this.#ids.has(parsed.value.id)) return undefined;
-    this.#ids.add(parsed.value.id);
-    this.#events.push(parsed.value);
-    return parsed.value;
+    const event = parsed.value;
+    const existing = this.#byId.get(event.id);
+    if (existing !== undefined) {
+      return { kind: sameEventContent(existing, event) ? 'identical' : 'conflict', event };
+    }
+    this.#byId.set(event.id, event);
+    this.#events.push(event);
+    return { kind: 'added', event };
+  }
+
+  #addStrict(raw: ProgressEvent): ProgressEvent | undefined {
+    const result = this.#add(raw);
+    if (result.kind === 'conflict') {
+      throw new EngineError(
+        'duplicate-event-id',
+        `An event with id "${result.event.id}" already exists with different content.`,
+      );
+    }
+    return result.kind === 'added' ? result.event : undefined;
   }
 
   #notify(event: ProgressEvent): void {
@@ -55,7 +93,7 @@ export class MemoryProgressStore implements ProgressStore {
 
   append(event: ProgressEvent): Promise<void> {
     try {
-      const added = this.#add(event);
+      const added = this.#addStrict(event);
       if (added !== undefined) this.#notify(added);
       return Promise.resolve();
     } catch (error) {
@@ -78,7 +116,7 @@ export class MemoryProgressStore implements ProgressStore {
     );
   }
 
-  import(json: string, options?: ImportOptions): Promise<ImportSummary> {
+  import(json: string, options?: ImportOptions): Promise<MemoryImportSummary> {
     const parsed = parseProgressExport(json, this.#migrations);
     if (!parsed.ok) {
       return Promise.reject(new EngineError('invalid-import', parsed.error));
@@ -87,23 +125,27 @@ export class MemoryProgressStore implements ProgressStore {
     // are imported even if others were rejected (they are listed in the summary).
     if (options?.mode === 'replace') {
       this.#events.length = 0;
-      this.#ids.clear();
+      this.#byId.clear();
     }
-    let added = 0;
-    let skippedDuplicates = 0;
+    let identicalDuplicates = 0;
+    const conflicts: ConflictingImport[] = [];
     const fresh: ProgressEvent[] = [];
-    for (const event of parsed.value.events) {
-      const stored = this.#add(event);
-      if (stored === undefined) skippedDuplicates += 1;
-      else {
-        added += 1;
-        fresh.push(stored);
-      }
-    }
+    parsed.value.events.forEach((event, index) => {
+      const result = this.#add(event);
+      if (result.kind === 'added') fresh.push(result.event);
+      else if (result.kind === 'identical') identicalDuplicates += 1;
+      else conflicts.push({ index, id: result.event.id, event: result.event });
+    });
     fresh.forEach((event) => {
       this.#notify(event);
     });
-    return Promise.resolve({ added, skippedDuplicates, rejected: parsed.rejected });
+    return Promise.resolve({
+      added: fresh.length,
+      skippedDuplicates: identicalDuplicates + conflicts.length,
+      rejected: parsed.rejected,
+      identicalDuplicates,
+      conflicts,
+    });
   }
 
   subscribe(listener: (event: ProgressEvent) => void): () => void {

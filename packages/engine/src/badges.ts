@@ -14,16 +14,35 @@ import {
 } from '@reino/course-sdk';
 
 import { activityOf, deriveCourse, type CourseProgress } from './course-progress.js';
+import { EngineError } from './errors.js';
 import type { CourseFacts } from './facts.js';
 import { normalizeEvents } from './normalize.js';
 import { computeStreak, type StreakState } from './streak.js';
-import { assertTimeZone, type Clock, type IdGenerator } from './time.js';
+import { assertTimeZone, toIso, type Clock, type IdGenerator } from './time.js';
 
 export interface EvaluateBadgesOptions {
   readonly clock: Clock;
   readonly newId: IdGenerator;
   /** IANA zone that cuts days for `streak` conditions. Default `UTC`. */
   readonly timeZone?: string;
+}
+
+/** A badge result the host should show or act on. Not an error: the events are still returned. */
+export interface BadgeWarning {
+  /**
+   * `events` hold events of courses that are not in `courses`, and some loaded badge has a
+   * `scope: 'global'` atom: its XP and streak ignore those courses, so it may be wrong.
+   */
+  readonly type: 'global-badges-missing-courses';
+  /** Course ids present in the events and absent from `courses`, sorted. */
+  readonly courseIds: readonly string[];
+}
+
+/** Result of {@link evaluateBadges}. */
+export interface BadgeEvaluation {
+  /** New `badge.earned` events for the host to append. */
+  readonly events: ProgressEventOf<'badge.earned'>[];
+  readonly warnings: readonly BadgeWarning[];
 }
 
 interface Context {
@@ -142,25 +161,37 @@ function evaluateCondition(context: Context, condition: BadgeCondition): boolean
   return evaluateAtom(context, condition);
 }
 
+function hasGlobalAtom(condition: BadgeCondition): boolean {
+  const atoms = condition.type === 'all' || condition.type === 'any' ? condition.of : [condition];
+  return atoms.some(
+    (atom) => (atom.type === 'streak' || atom.type === 'xp-total') && badgeScope(atom) === 'global',
+  );
+}
+
 /**
  * Badges of every course in `courses` whose condition holds now and that were not earned yet, as
  * new `badge.earned` events (each with the `courseId` of the course that declares the badge) for
  * the host to append. Pure: nothing is stored here.
  *
- * `streak` and `xp-total` atoms are course-scoped unless they say `scope: 'global'`: the global
- * ones use the XP and the streak over ALL the courses passed in, so pass every loaded course and
- * every event (not just one course). Events of unknown courses and orphans are ignored. Never
- * returns a badge that already has an event.
+ * Takes the same `courses` and `events` as `deriveProgress`. `streak` and `xp-total` atoms are
+ * course-scoped unless they say `scope: 'global'`: the global ones use the XP and the streak over
+ * ALL the courses passed in, so pass every loaded course and every event. Events of unknown
+ * courses and orphans are ignored; if there are events of a course that is not in `courses` and
+ * some badge is global, `warnings` says so (`global-badges-missing-courses`). Never returns a
+ * badge that already has an event. Throws `invalid-argument` if the clock returns an invalid
+ * date, and `duplicate-event-id` if `newId` returns an id that is already in `events` or that it
+ * returned before.
  */
 export function evaluateBadges(
   courses: readonly CourseManifest[],
   events: readonly ProgressEvent[],
   options: EvaluateBadgesOptions,
-): ProgressEventOf<'badge.earned'>[] {
+): BadgeEvaluation {
   const timeZone = options.timeZone ?? 'UTC';
   assertTimeZone(timeZone);
   const now = options.clock();
-  const { byCourse } = normalizeEvents(courses, events);
+  const at = toIso(now);
+  const { byCourse, orphans } = normalizeEvents(courses, events);
   const derived = courses.map((course) => ({
     course,
     ...deriveCourse(course, byCourse.get(course.id) ?? [], { now, timeZone }),
@@ -172,18 +203,37 @@ export function evaluateBadges(
       { now, timeZone },
     ),
   };
-  return derived.flatMap(({ course, facts, progress }) => {
+  const taken = new Set(events.map((event) => event.id));
+  const earned = derived.flatMap(({ course, facts, progress }) => {
     const context: Context = { course, facts, progress, global };
     return course.badges
       .filter((badge) => !facts.badges.has(badge.id) && evaluateCondition(context, badge.condition))
-      .map((badge) => ({
-        schemaVersion: PROGRESS_EVENT_SCHEMA_VERSION,
-        id: options.newId(),
-        courseId: course.id,
-        courseVersion: course.version,
-        at: now.toISOString(),
-        type: 'badge.earned' as const,
-        badgeId: badge.id,
-      }));
+      .map((badge): ProgressEventOf<'badge.earned'> => {
+        const id = options.newId();
+        if (taken.has(id)) {
+          throw new EngineError('duplicate-event-id', `newId returned "${id}", which is in use.`);
+        }
+        taken.add(id);
+        return {
+          schemaVersion: PROGRESS_EVENT_SCHEMA_VERSION,
+          id,
+          courseId: course.id,
+          courseVersion: course.version,
+          at,
+          type: 'badge.earned',
+          badgeId: badge.id,
+        };
+      });
   });
+  const missing = [
+    ...new Set(orphans.filter((o) => o.reason === 'unknown-course').map((o) => o.event.courseId)),
+  ].sort();
+  const anyGlobal = courses.some((course) =>
+    course.badges.some((badge) => hasGlobalAtom(badge.condition)),
+  );
+  const warnings: BadgeWarning[] =
+    missing.length > 0 && anyGlobal
+      ? [{ type: 'global-badges-missing-courses', courseIds: missing }]
+      : [];
+  return { events: earned, warnings };
 }

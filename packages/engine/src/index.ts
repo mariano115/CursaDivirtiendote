@@ -15,7 +15,8 @@ export {
   type LevelProgressInfo,
 } from './curve.js';
 export { computeStreak, type StreakOptions, type StreakState } from './streak.js';
-export type { Orphan, OrphanReason } from './normalize.js';
+export type { DuplicateConflict, Orphan, OrphanReason } from './normalize.js';
+export type { Inconsistency, InconsistencyReason } from './facts.js';
 export type {
   CourseProgress,
   EarnedBadge,
@@ -31,7 +32,12 @@ export {
   type DerivedProgress,
   type GlobalProgress,
 } from './derive.js';
-export { evaluateBadges, type EvaluateBadgesOptions } from './badges.js';
+export {
+  evaluateBadges,
+  type BadgeEvaluation,
+  type BadgeWarning,
+  type EvaluateBadgesOptions,
+} from './badges.js';
 export {
   createHintUsed,
   createMissionCompleted,
@@ -52,4 +58,9 @@ export {
   type SettingInput,
   type TerminalStepInput,
 } from './builders.js';
-export { MemoryProgressStore, type MemoryProgressStoreOptions } from './store.js';
+export {
+  MemoryProgressStore,
+  type ConflictingImport,
+  type MemoryImportSummary,
+  type MemoryProgressStoreOptions,
+} from './store.js';

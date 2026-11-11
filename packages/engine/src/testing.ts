@@ -5,7 +5,7 @@
 import { parseProgressExport, type ProgressEventOf, type ProgressStore } from '@reino/course-sdk';
 import { describe, expect, it } from 'vitest';
 
-function event(id: string, at: string, missionId = 'intro'): ProgressEventOf<'mission.completed'> {
+function event(id: string, at: string, missionId: string): ProgressEventOf<'mission.completed'> {
   return {
     schemaVersion: 1,
     id,
@@ -48,13 +48,20 @@ export function runProgressStoreConformance(
       expect((await store.all()).map((e) => e.id)).toEqual(['e-b', 'e-a']);
     });
 
-    it('ignores an event whose id is already stored', async () => {
+    it('ignores an identical event whose id is already stored', async () => {
       const store = await createStore();
       await store.append(a);
-      await store.append({ ...a, xp: 999 });
-      const all = await store.all();
-      expect(all).toHaveLength(1);
-      expect(all[0]).toEqual(a);
+      await store.append({ ...a });
+      expect(await store.all()).toEqual([a]);
+    });
+
+    it('never replaces a stored event with another one that has the same id', async () => {
+      const store = await createStore();
+      await store.append(a);
+      // The store may ignore the conflicting event or reject it (the engine's store rejects it
+      // with `duplicate-event-id`), but the stored one must stay as it was.
+      await store.append({ ...a, xp: 999 }).catch(() => undefined);
+      expect(await store.all()).toEqual([a]);
     });
 
     it('exports a valid reino-progress document with every event', async () => {
@@ -62,12 +69,10 @@ export function runProgressStoreConformance(
       await store.append(a);
       await store.append(b);
       const parsed = parseProgressExport(await store.export());
-      expect(parsed.ok).toBe(true);
-      if (parsed.ok) {
-        expect(parsed.value.format).toBe('reino-progress');
-        expect(parsed.value.version).toBe(1);
-        expect(parsed.value.events).toEqual([a, b]);
-      }
+      expect(parsed).toMatchObject({
+        ok: true,
+        value: { format: 'reino-progress', version: 1, events: [a, b] },
+      });
     });
 
     it('round-trips through export and import into a new store', async () => {
@@ -76,7 +81,7 @@ export function runProgressStoreConformance(
       await source.append(b);
       const target = await createStore();
       const summary = await target.import(await source.export());
-      expect(summary).toEqual({ added: 2, skippedDuplicates: 0, rejected: [] });
+      expect(summary).toMatchObject({ added: 2, skippedDuplicates: 0, rejected: [] });
       expect(await target.all()).toEqual([a, b]);
     });
 
@@ -88,7 +93,7 @@ export function runProgressStoreConformance(
       await target.append(a);
       await target.append(b);
       const summary = await target.import(await source.export());
-      expect(summary).toEqual({ added: 1, skippedDuplicates: 1, rejected: [] });
+      expect(summary).toMatchObject({ added: 1, skippedDuplicates: 1, rejected: [] });
       expect((await target.all()).map((e) => e.id)).toEqual(['e-a', 'e-b', 'e-c']);
     });
 
@@ -98,7 +103,7 @@ export function runProgressStoreConformance(
       const target = await createStore();
       await target.append(a);
       const summary = await target.import(await source.export(), { mode: 'replace' });
-      expect(summary).toEqual({ added: 1, skippedDuplicates: 0, rejected: [] });
+      expect(summary).toMatchObject({ added: 1, skippedDuplicates: 0, rejected: [] });
       expect((await target.all()).map((e) => e.id)).toEqual(['e-c']);
     });
 

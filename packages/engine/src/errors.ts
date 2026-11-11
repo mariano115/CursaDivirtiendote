@@ -3,6 +3,7 @@ import type { ReceiptRejectionReason } from '@reino/course-sdk';
 /** Machine-readable reason of an {@link EngineError}. */
 export type EngineErrorCode =
   | 'invalid-argument'
+  | 'duplicate-event-id'
   | 'invalid-curve'
   | 'invalid-time-zone'
   | 'duplicate-course'

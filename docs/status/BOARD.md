@@ -10,9 +10,9 @@ Fase actual: **F1 — Fundaciones** · esperando CHECKPOINT 1. Detalle de tareas
 | F1-02 | `CLAUDE.md`, arquitectura, ADR 0001–0004, 0006, 0007 | `architect` | terminado | `docs/adr/` |
 | F1-03 | Definiciones de subagentes | `docs-writer` | terminado | `.claude/agents/`, `docs/agents.md` |
 | F1-04 | `packages/course-sdk` | `architect` | terminado | commits `e55862c`, `621b3ce` (correcciones de la revisión) |
-| F1-05 | `packages/engine` + ADR 0005 | `engine-dev` | en revisión | adaptado a recibo v2; falta revisión de `qa-reviewer` |
+| F1-05 | `packages/engine` + ADR 0005 | `engine-dev` | terminado | revisado por `qa-reviewer`: 4 importantes y 6 menores, corregidos |
 | F1-06 | Direcciones visuales | `ui-dev` | terminado | `docs/design/directions/index.html` |
-| F1-07 | Revisión de F1 | `qa-reviewer` | terminado para `course-sdk`; pendiente para `engine` | 3 bloqueantes y 9 importantes, todos corregidos |
+| F1-07 | Revisión de F1 | `qa-reviewer` | terminado | `course-sdk`: 3 bloqueantes y 9 importantes; `engine`: 4 importantes. Todos corregidos |
 | CP1 | Aprobación de contratos y elección visual | usuario | pendiente | — |
 
 Estados: pendiente · en curso · en revisión · terminado · bloqueado.

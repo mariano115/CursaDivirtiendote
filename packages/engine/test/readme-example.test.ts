@@ -95,9 +95,8 @@ it('the README course is valid', () => {
 
 it('runs the README example', async () => {
   // Host side: clock, id generator and store are injected.
-  let n = 0;
   const clock = () => new Date('2026-11-10T15:00:00.000Z');
-  const newId = () => `evt-${String(++n)}`;
+  const newId = () => crypto.randomUUID(); // unique ids, as the README asks
   const store = new MemoryProgressStore({ clock });
 
   const build = async () => ({ course, events: await store.all(), clock, newId });
@@ -119,7 +118,7 @@ it('runs the README example', async () => {
   for (const event of verified.events) await store.append(event);
 
   // 3. Badges: the engine returns NEW events; the host appends them.
-  for (const badge of evaluateBadges([course], await store.all(), { clock, newId })) {
+  for (const badge of evaluateBadges([course], await store.all(), { clock, newId }).events) {
     await store.append(badge);
   }
 

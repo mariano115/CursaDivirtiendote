@@ -100,6 +100,7 @@ describe('deriveProgress: empty and basic', () => {
     const events = [
       done('intro', '2026-11-10T10:00:00Z', 100),
       done('trivia', '2026-11-10T10:05:00Z', 150),
+      done('taller', '2026-11-10T10:30:00Z', 300),
       plain(
         'teardown.verified',
         { missionId: 'taller', bonusXp: 40, receipt: 'x' },
@@ -108,7 +109,7 @@ describe('deriveProgress: empty and basic', () => {
       ),
     ];
     const c = deriveProgress([forja], events, opts).courses.forja!;
-    expect(c).toMatchObject({ missionXp: 250, bonusXp: 40, xp: 290 });
+    expect(c).toMatchObject({ missionXp: 550, bonusXp: 40, xp: 590 });
     expect(c.verifiedTeardownIds).toEqual(['taller']);
     expect(c.missions.taller).toMatchObject({ teardownVerified: true, bonusXp: 40 });
   });
@@ -195,6 +196,7 @@ describe('deriveProgress: no double XP', () => {
 
   it('a second teardown of the same mission gives its bonus once', () => {
     const events = [
+      done('taller', '2026-11-10T10:30:00Z', 300),
       plain(
         'teardown.verified',
         { missionId: 'taller', bonusXp: 40, receipt: 'x' },

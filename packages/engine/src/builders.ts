@@ -31,7 +31,7 @@ import { deriveCourse } from './course-progress.js';
 import { EngineError } from './errors.js';
 import type { CourseFacts } from './facts.js';
 import { normalizeEvents } from './normalize.js';
-import type { Clock, IdGenerator } from './time.js';
+import { toIso, type Clock, type IdGenerator } from './time.js';
 
 /**
  * Common input of every event builder. `events` is everything the host store holds (any course):
@@ -50,10 +50,31 @@ interface Parser<T> {
   ): { success: true; data: T } | { success: false; error: { message: string } };
 }
 
-function base(context: BuilderContext, at: string = context.clock().toISOString()) {
+/** Current instant from the clock; an invalid date is an `invalid-argument`, not a `RangeError`. */
+function nowOf(context: BuilderContext): string {
+  return toIso(context.clock());
+}
+
+/**
+ * Common fields of a new event. Event ids are unique across all courses: if `newId` returns an
+ * id that is already in `context.events` (or in `alsoTaken`, ids generated in the same call) it
+ * throws `duplicate-event-id`.
+ */
+function base(
+  context: BuilderContext,
+  at: string = nowOf(context),
+  alsoTaken: readonly string[] = [],
+) {
+  const id = context.newId();
+  if (alsoTaken.includes(id) || context.events.some((event) => event.id === id)) {
+    throw new EngineError(
+      'duplicate-event-id',
+      `newId returned "${id}", which is already used by another event.`,
+    );
+  }
   return {
     schemaVersion: PROGRESS_EVENT_SCHEMA_VERSION,
-    id: context.newId(),
+    id,
     courseId: context.course.id,
     courseVersion: context.course.version,
     at,
@@ -284,12 +305,12 @@ export function createVerifiedMissionCompleted(
 ): ReceiptResult<ProgressEventOf<'mission.completed'>> {
   const scope = scopeOf(input, input.missionId);
   const warnings = acceptReceipt(input, scope, 'verify');
-  const at = input.clock().toISOString();
+  const at = nowOf(input);
   const recorded = verificationEvent(input, at, 'verify');
   if (scope.facts.completions.has(scope.mission.id)) return { events: [recorded], warnings };
   assertUnlocked(scope);
   const completed = validated(MissionCompletedEventSchema, {
-    ...base(input, at),
+    ...base(input, at, [recorded.id]),
     type: 'mission.completed',
     missionId: scope.mission.id,
     xp: scope.mission.xp,
@@ -315,13 +336,13 @@ export function createTeardownVerified(
       `Complete mission "${mission.id}" before its cleanup.`,
     );
   }
-  const at = input.clock().toISOString();
+  const at = nowOf(input);
   const recorded = verificationEvent(input, at, 'teardown');
   if (facts.teardowns.has(mission.id)) return { events: [recorded], warnings };
   // `acceptReceipt` rejected missions without teardown (`kind-mismatch`), so it is defined here.
   const bonusXp = practiceOf(mission)?.teardown?.bonusXp ?? 0;
   const verified = validated(TeardownVerifiedEventSchema, {
-    ...base(input, at),
+    ...base(input, at, [recorded.id]),
     type: 'teardown.verified',
     missionId: mission.id,
     bonusXp,
@@ -336,11 +357,18 @@ export interface HintInput extends BuilderContext {
 }
 
 /**
- * `hint.used` for a hint of a quiz question or terminal step. Its cost is the hint's own
+ * `hint.used` for a hint of a quiz question or terminal step of a mission that is not completed
+ * yet (`already-completed` otherwise). Its cost is the hint's own
  * `xpCost` or the policy default. Revealing the same hint twice is rejected (it is charged once).
  */
 export function createHintUsed(input: HintInput): ProgressEventOf<'hint.used'> {
   const { mission, facts } = scopeOf(input, input.missionId);
+  if (facts.completions.has(mission.id)) {
+    throw new EngineError(
+      'already-completed',
+      `Mission "${mission.id}" is already completed: hints no longer apply.`,
+    );
+  }
   const policy = hintPolicyOf(mission);
   const targets =
     mission.kind === 'terminal-sim' ? mission.terminal.steps : (quizOf(mission)?.questions ?? []);

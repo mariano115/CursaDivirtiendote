@@ -17,7 +17,7 @@ export interface MissionProgress {
   readonly missionId: string;
   readonly levelId: string;
   readonly status: MissionStatus;
-  /** XP of the first completion (snapshot stored in the event), 0 if not completed. */
+  /** XP of the first completion (the event's snapshot, capped at the manifest XP), 0 if not completed. */
   readonly xp: number;
   readonly completedAt: string | undefined;
   readonly hintsUsed: number;
@@ -111,7 +111,7 @@ export function deriveCourse(
   events: readonly ProgressEvent[],
   streakOptions: StreakOptions,
 ): { readonly progress: CourseProgress; readonly facts: CourseFacts } {
-  const facts = collectFacts(events);
+  const facts = collectFacts(course, events);
   const settings = resolveSettings(course.settings ?? [], facts.settings);
   const missingRequiredSettings = (course.settings ?? [])
     .filter((setting) => setting.required && settings[setting.key] === undefined)
@@ -128,7 +128,7 @@ export function deriveCourse(
         missionId: mission.id,
         levelId: level.id,
         status: completion !== undefined ? 'completed' : unmet ? 'locked' : 'available',
-        xp: completion?.event.xp ?? 0,
+        xp: completion?.xp ?? 0,
         completedAt: completion?.event.at,
         hintsUsed: facts.hints.get(mission.id)?.size ?? 0,
         verificationCount: facts.verificationCounts.get(mission.id) ?? 0,
@@ -187,8 +187,8 @@ export function deriveCourse(
     };
   });
 
-  const missionXp = [...facts.completions.values()].reduce((sum, fact) => sum + fact.event.xp, 0);
-  const bonusXp = [...facts.teardowns.values()].reduce((sum, event) => sum + event.bonusXp, 0);
+  const missionXp = [...facts.completions.values()].reduce((sum, fact) => sum + fact.xp, 0);
+  const bonusXp = [...facts.teardowns.values()].reduce((sum, fact) => sum + fact.bonusXp, 0);
 
   const progress: CourseProgress = {
     courseId: course.id,
