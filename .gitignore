@@ -1,0 +1,30 @@
+# Dependencias
+node_modules/
+
+# Salidas de build
+dist/
+out/
+.next/
+*.tsbuildinfo
+coverage/
+
+# Turborepo
+.turbo/
+
+# Entorno y secretos (nunca al repo)
+.env
+.env.*
+!.env.example
+*.pem
+
+# Logs y sistema
+*.log
+npm-debug.log*
+pnpm-debug.log*
+.DS_Store
+Thumbs.db
+
+# Editores
+.vscode/*
+!.vscode/extensions.json
+.idea/
