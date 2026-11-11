@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fortaleza Heráldica · Reino de la Nube</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&amp;family=IBM+Plex+Mono:wght@400;600&amp;family=Inter:wght@400;600;700&amp;display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:#E3E6EC;--surface:#F6F7F9;--text:#14171F;--muted:#434A5B;--accent:#8B1A1A;--on-accent:#FFFFFF;--accent-text:#8B1A1A;--border:#7C8599;--code-bg:#1C2030;--code-text:#E8EAF0;--ok:#17603A;--ok-bg:#D8EFE0;--bad:#9B1C1C;--bad-bg:#F9DCDC;--tip-bg:#DFE6F4;--horror-bg:#F5DADA;--deco:#8A6A1F;--deco-2:#E0BC62;--f-title:Cinzel,Georgia,'Times New Roman',serif;--f-body:Inter,system-ui,-apple-system,'Segoe UI',sans-serif;--f-code:'IBM Plex Mono',ui-monospace,Consolas,monospace;}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#0E1117;--surface:#171B24;--text:#E6E8EE;--muted:#A9B0C0;--accent:#C9A24B;--on-accent:#0E1117;--accent-text:#D8B45E;--border:#3A4256;--code-bg:#07090D;--code-text:#E6E8EE;--ok:#8FDBA6;--ok-bg:#14301F;--bad:#FF9E9E;--bad-bg:#3A1616;--tip-bg:#151E33;--horror-bg:#2E1417;--deco:#C9A24B;--deco-2:#D8B45E;--f-title:Cinzel,Georgia,'Times New Roman',serif;--f-body:Inter,system-ui,-apple-system,'Segoe UI',sans-serif;--f-code:'IBM Plex Mono',ui-monospace,Consolas,monospace;}}
+:root[data-theme="light"]{color-scheme:light;--bg:#E3E6EC;--surface:#F6F7F9;--text:#14171F;--muted:#434A5B;--accent:#8B1A1A;--on-accent:#FFFFFF;--accent-text:#8B1A1A;--border:#7C8599;--code-bg:#1C2030;--code-text:#E8EAF0;--ok:#17603A;--ok-bg:#D8EFE0;--bad:#9B1C1C;--bad-bg:#F9DCDC;--tip-bg:#DFE6F4;--horror-bg:#F5DADA;--deco:#8A6A1F;--deco-2:#E0BC62;--f-title:Cinzel,Georgia,'Times New Roman',serif;--f-body:Inter,system-ui,-apple-system,'Segoe UI',sans-serif;--f-code:'IBM Plex Mono',ui-monospace,Consolas,monospace;}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#0E1117;--surface:#171B24;--text:#E6E8EE;--muted:#A9B0C0;--accent:#C9A24B;--on-accent:#0E1117;--accent-text:#D8B45E;--border:#3A4256;--code-bg:#07090D;--code-text:#E6E8EE;--ok:#8FDBA6;--ok-bg:#14301F;--bad:#FF9E9E;--bad-bg:#3A1616;--tip-bg:#151E33;--horror-bg:#2E1417;--deco:#C9A24B;--deco-2:#D8B45E;--f-title:Cinzel,Georgia,'Times New Roman',serif;--f-body:Inter,system-ui,-apple-system,'Segoe UI',sans-serif;--f-code:'IBM Plex Mono',ui-monospace,Consolas,monospace;}
+
+*,*::before,*::after{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--text);font-family:var(--f-body);font-size:1.0625rem;line-height:1.65;overflow-x:hidden}
+img,svg{max-width:100%}
+h1,h2,h3,h4{font-family:var(--f-title);line-height:1.2;margin:0 0 .5rem}
+p{margin:0 0 .9rem}
+a{color:var(--accent-text)}
+:focus-visible{outline:3px solid var(--accent-text);outline-offset:3px;border-radius:4px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.wrap{max-width:1080px;margin:0 auto;padding:0 16px 48px}
+button{font:inherit;cursor:pointer}
+.btn{display:inline-flex;align-items:center;gap:.5rem;min-height:44px;padding:.55rem 1.25rem;background:var(--accent);color:var(--on-accent);border:0;font-weight:700}
+.toggle{min-height:44px;min-width:44px;background:transparent;color:var(--text);border:1px solid var(--border);padding:.3rem .8rem;border-radius:999px;display:inline-flex;gap:.4rem;align-items:center}
+pre,code{font-family:var(--f-code)}
+.code{background:var(--code-bg);color:var(--code-text);padding:1rem;margin:1rem 0;font-size:.9rem;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere;overflow:hidden}
+.code .c{opacity:.8}
+.grid{display:grid;gap:20px;grid-template-columns:1fr}
+.grid>*{min-width:0}
+@media (min-width:900px){.grid{grid-template-columns:1fr 1fr}.span2{grid-column:1/-1}}
+.xpbar{height:14px;background:var(--surface);border:1px solid var(--border);overflow:hidden}
+.xpbar>i{display:block;height:100%;width:68%;background:var(--deco);animation:grow 1.2s ease-out}
+@keyframes grow{from{width:0}}
+.opts{list-style:none;margin:1rem 0;padding:0;display:grid;gap:10px}
+.opt{width:100%;text-align:left;display:flex;gap:.7rem;align-items:flex-start;padding:.75rem 1rem;background:var(--surface);color:var(--text);border:2px solid var(--border);min-height:48px}
+.opt .k{font-weight:700;min-width:1.6rem}
+.opt.good{background:var(--ok-bg);color:var(--ok);border-color:var(--ok)}
+.opt.wrong{background:var(--bad-bg);color:var(--bad);border-color:var(--bad)}
+.fb{display:none;margin:.4rem 0 0;font-size:.95rem}
+.opt.good+.fb,.opt.wrong+.fb{display:block}
+.fb.g{color:var(--ok)}.fb.b{color:var(--bad)}
+.callout{padding:.9rem 1rem;margin:1rem 0}
+.callout.tip{background:var(--tip-bg)}.callout.horror{background:var(--horror-bg)}
+.callout h4{font-size:1.05rem;margin-bottom:.25rem}
+.callout p{margin:0}
+.term{background:var(--code-bg);color:var(--code-text);font-family:var(--f-code);font-size:.88rem;line-height:1.55;padding:1rem;overflow-wrap:anywhere;white-space:pre-wrap}
+.term .p{color:var(--deco-2)}
+.term .o{opacity:.9}
+.tag{display:inline-block;padding:.1rem .6rem;font-size:.85rem;font-weight:700;border:1px solid var(--border);background:var(--surface);color:var(--text)}
+.regions{list-style:none;margin:0;padding:0;display:grid;gap:14px}
+.region{display:flex;gap:14px;align-items:flex-start;padding:14px;background:var(--surface);border:1px solid var(--border)}
+.region .node{flex:none;width:52px;height:52px;display:grid;place-items:center;font-size:1.5rem;background:var(--bg);border:2px solid var(--border)}
+.region h3{font-size:1.15rem;margin-bottom:.1rem}
+.region p{margin:0;font-size:.95rem;color:var(--muted)}
+.region.locked{opacity:1}
+.region.locked h3,.region.locked p{color:var(--muted)}
+.meta{display:flex;flex-wrap:wrap;gap:8px;margin:.6rem 0 1rem}
+.cost{margin:0 0 1rem;font-size:.95rem}
+.badge-box{display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+.badge-box svg{flex:none;width:96px;height:96px}
+.rankup{padding:1rem 1.25rem;margin-bottom:20px}
+.rankup strong{font-family:var(--f-title);font-size:1.25rem}
+.top{display:flex;flex-wrap:wrap;gap:16px;align-items:center;justify-content:space-between}
+.brand{display:flex;gap:12px;align-items:center}
+.brand svg{width:52px;height:52px;flex:none}
+.brand h1{margin:0;font-size:1.7rem}
+.brand small{display:block;color:var(--muted);font-size:.9rem}
+.stats{display:flex;flex-wrap:wrap;gap:16px;align-items:center}
+.rank{font-weight:700}
+.xpwrap{flex:1 1 220px;min-width:200px}
+.xpwrap .lbl{display:flex;justify-content:space-between;font-size:.9rem;color:var(--muted);margin-bottom:4px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+@media (max-width:480px){.brand h1{font-size:1.4rem}.stats{gap:10px}}
+
+/* C: Fortaleza heráldica — barra lateral fija, esquinas cortadas, estandartes */
+body{font-size:1rem;line-height:1.7}
+h1,h2,h3,h4{font-weight:700;letter-spacing:.04em}
+h2{font-size:1rem;text-transform:uppercase;letter-spacing:.14em;color:var(--accent-text)}
+h3{font-size:1.3rem}
+.brand h1{font-size:1.35rem;text-transform:uppercase;line-height:1.15}
+.wrap{max-width:1180px;padding-top:20px}
+@media (min-width:1000px){
+ .wrap{display:grid;grid-template-columns:290px 1fr;grid-template-rows:auto auto 1fr;gap:0 28px}
+ .hdr{grid-column:1;flex-direction:column;align-items:flex-start;border-bottom:0!important}
+ .hud{grid-column:1;flex-direction:column;align-items:stretch;position:sticky;top:16px;align-self:start}
+ main{grid-column:2;grid-row:1/span 3}
+}
+.hdr,.hud,.panel,.rankup{background:var(--surface);border:1px solid var(--border);clip-path:polygon(0 0,calc(100% - 18px) 0,100% 18px,100% 100%,18px 100%,0 calc(100% - 18px))}
+.hdr{padding:18px;margin-bottom:12px;border-top:4px solid var(--accent)}
+.hud{padding:18px;margin-bottom:20px;gap:14px}
+.panel{padding:22px 24px;border-left:4px solid var(--deco)}
+.orn{display:block;width:100%;max-width:200px;height:8px;margin:2px 0 14px}
+.map,.mission{grid-column:1/-1}
+.xpwrap{flex:none!important;min-width:0!important}
+.rankup{margin-bottom:20px;border-left:4px solid var(--accent);padding:14px 20px;background:var(--tip-bg)}
+.rankup strong{text-transform:uppercase;letter-spacing:.08em;font-size:1.05rem;color:var(--accent-text)}
+.btn{text-transform:uppercase;letter-spacing:.1em;font-size:.9rem;border:1px solid var(--deco);clip-path:polygon(0 0,calc(100% - 12px) 0,100% 12px,100% 100%,12px 100%,0 calc(100% - 12px));padding:.7rem 1.6rem;transition:filter .15s}
+.btn:hover{filter:brightness(1.12)}
+.toggle{border-radius:0;border-color:var(--deco);text-transform:uppercase;font-size:.8rem;letter-spacing:.08em}
+.tag{border-radius:0;font-size:.78rem;text-transform:uppercase;letter-spacing:.08em;border-color:var(--deco)}
+.xpbar{border-radius:0;border-color:var(--deco);height:10px}
+.xpbar>i{background:linear-gradient(90deg,var(--accent),var(--deco-2))}
+.regions{grid-template-columns:1fr;gap:12px}
+@media (min-width:720px){.regions{grid-template-columns:repeat(3,1fr)}.region{flex-direction:column;align-items:flex-start;min-height:200px}}
+.region{border:1px solid var(--border);border-top:5px solid var(--deco);clip-path:polygon(0 0,100% 0,100% calc(100% - 22px),50% 100%,0 calc(100% - 22px));padding-bottom:34px;background:var(--bg)}
+.region.done{border-top-color:var(--ok)}
+.region.current{border-top-color:var(--accent-text);background:var(--tip-bg)}
+.region.locked{border-top-color:var(--border);border-style:dashed}
+.region .node{border-radius:0;clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%);border:0;background:var(--border);width:56px;height:56px}
+.region.done .node{background:var(--ok-bg)}.region.current .node{background:var(--deco)}
+.region h3{font-size:1.05rem;text-transform:uppercase;letter-spacing:.08em}
+.code{border:1px solid var(--border);border-left:4px solid var(--accent-text)}
+.callout{border:1px solid var(--border);border-left:5px solid var(--deco)}
+.callout.horror{border-left-color:var(--bad)}
+.callout h4{text-transform:uppercase;letter-spacing:.1em;font-size:.9rem}
+.opt{border-radius:0;border-width:1px}.opt.good,.opt.wrong{border-width:2px}
+.term{border:1px solid var(--border);border-top:3px solid var(--accent-text)}
+.badge-box svg{width:104px;height:104px}
+
+</style>
+</head>
+<body>
+
+<a class="sr" href="#main">Saltar al contenido</a>
+<div class="wrap">
+<header class="top hdr" role="banner">
+  <div class="brand"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 3l25 8v19c0 15-10 25-25 31C17 55 7 45 7 30V11z" fill="var(--surface)" stroke="var(--deco)" stroke-width="3" stroke-linejoin="round"/><path d="M32 3v58M7 28h50" stroke="var(--deco)" stroke-width="1.5"/><path d="M32 3l25 8v17H32z" fill="var(--accent)" opacity=".9"/><path d="M19 49a6 6 0 0 1 1-12 8 8 0 0 1 15-2 6 6 0 0 1 2 14z" fill="var(--bg)" stroke="var(--deco)" stroke-width="1.5" transform="translate(2 -3) scale(.9)"/></svg><div><h1>Reino de la Nube</h1><small>AWS para programadores</small></div></div>
+  <button id="theme" class="toggle" type="button" aria-pressed="false" aria-label="Cambiar entre tema claro y oscuro"><span class="ti" aria-hidden="true">☀️</span><span class="tl">Tema claro</span></button>
+</header>
+<section class="stats hud" aria-label="Tu progreso">
+  <div><span class="rank">🛡️ Rango: Escudero</span></div>
+  <div class="xpwrap"><div class="lbl"><span>XP</span><span>680 / 1000</span></div>
+    <div class="xpbar" role="progressbar" aria-valuemin="0" aria-valuemax="1000" aria-valuenow="680" aria-label="Experiencia hacia Caballero"><i></i></div></div>
+  <div class="tag">🔥 Racha: 7 días</div>
+</section>
+<main id="main">
+<section class="rankup panel" role="status" aria-live="polite"><strong>¡Subiste de rango!</strong> <span>De Aprendiz a <b>Escudero</b>. Próximo destino: Caballero, a 320 XP.</span></section>
+<div class="grid">
+<section class="panel map" aria-labelledby="h-mapa"><h2 id="h-mapa">Mapa del reino</h2><svg class="orn" viewBox="0 0 200 8" aria-hidden="true"><path d="M0 4h200" stroke="var(--deco)" stroke-width="1"/><path d="M0 0h28v8H0z" fill="var(--accent)"/><path d="M28 0l8 4-8 4z" fill="var(--accent)"/></svg>
+<ol class="regions">
+ <li class="region done"><div class="node" aria-hidden="true">🏰</div><div><h3>Las Murallas</h3><p>IAM y seguridad básica. <b>Completada</b> ✔ 6 de 6 pergaminos.</p></div></li>
+ <li class="region current" aria-current="step"><div class="node" aria-hidden="true">🗝️</div><div><h3>La Bóveda</h3><p>Almacenamiento con S3. <b>Estás aquí</b>: 3 de 5 pergaminos.</p></div></li>
+ <li class="region locked"><div class="node" aria-hidden="true">🔒</div><div><h3>La Forja</h3><p><b>Bloqueada.</b> Cómputo con EC2 y Lambda. Terminá La Bóveda para entrar.</p></div></li>
+</ol></section>
+
+<section class="panel mission" aria-labelledby="h-mision"><h2 id="h-mision">Misión práctica</h2><svg class="orn" viewBox="0 0 200 8" aria-hidden="true"><path d="M0 4h200" stroke="var(--deco)" stroke-width="1"/><path d="M0 0h28v8H0z" fill="var(--accent)"/><path d="M28 0l8 4-8 4z" fill="var(--accent)"/></svg>
+<h3>El Cerrojo de la Bóveda</h3>
+<p><i>Bloquear el acceso público de un bucket S3 en tu cuenta real de AWS.</i></p>
+<div class="meta"><span class="tag">✨ +120 XP</span><span class="tag">⏱️ 15 minutos</span><span class="tag">🧪 Cuenta propia</span></div>
+<p class="cost">💰 <b>Riesgo bajo:</b> menos de USD 0,01.</p>
+<button class="btn" type="button">⚔️ Aceptar misión</button></section>
+
+<section class="panel lesson span2" aria-labelledby="h-leccion"><h2 id="h-leccion">Pergamino 4 · La Bóveda</h2><svg class="orn" viewBox="0 0 200 8" aria-hidden="true"><path d="M0 4h200" stroke="var(--deco)" stroke-width="1"/><path d="M0 0h28v8H0z" fill="var(--accent)"/><path d="M28 0l8 4-8 4z" fill="var(--accent)"/></svg>
+<h3>Block Public Access: el cerrojo maestro</h3>
+<p>Un bucket de S3 es privado por defecto, pero una ACL o una política mal escrita puede abrirlo al mundo. <b>Block Public Access</b> es una capa de seguridad que se impone por encima de ambas. Se activa con cuatro opciones y conviene encenderlas todas.</p>
+<pre class="code" tabindex="0"><span class="c"># Activar las cuatro protecciones en un bucket</span>
+aws s3api put-public-access-block \
+  --bucket mi-boveda-reino \
+  --public-access-block-configuration \
+  "BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true"</pre>
+<div class="callout tip"><h4>📜 Dato de examen</h4><p>Block Public Access se puede configurar a nivel de bucket y de cuenta. Si ambos difieren, rige la opción más restrictiva.</p></div>
+<div class="callout horror"><h4>💀 Historia de terror</h4><p>Un equipo guardó copias de seguridad con datos de clientes en un bucket "temporal" y lo abrió para una prueba. Nadie lo cerró. Lo descubrió un investigador externo, no el equipo.</p></div>
+</section>
+
+<section class="panel quiz" aria-labelledby="h-quiz"><h2 id="h-quiz">Prueba del oráculo</h2><svg class="orn" viewBox="0 0 200 8" aria-hidden="true"><path d="M0 4h200" stroke="var(--deco)" stroke-width="1"/><path d="M0 0h28v8H0z" fill="var(--accent)"/><path d="M28 0l8 4-8 4z" fill="var(--accent)"/></svg>
+<p><b>Pregunta 2 de 5.</b> Querés que S3 rechace cualquier política de bucket que conceda acceso público. ¿Qué opción activás?</p>
+<ul class="opts">
+ <li><button class="opt wrong" type="button" aria-pressed="true"><span class="k">A</span><span>BlockPublicAcls</span></button><p class="fb b">✖ Incorrecto. Esa opción rechaza ACLs públicas, no políticas de bucket.</p></li>
+ <li><button class="opt good" type="button" aria-pressed="true"><span class="k">B</span><span>BlockPublicPolicy</span></button><p class="fb g">✔ Correcto. Rechaza las políticas de bucket que otorgan acceso público.</p></li>
+ <li><button class="opt" type="button" aria-pressed="false"><span class="k">C</span><span>IgnorePublicAcls</span></button></li>
+ <li><button class="opt" type="button" aria-pressed="false"><span class="k">D</span><span>Activar el versionado del bucket</span></button></li>
+</ul></section>
+
+<section class="panel terminal" aria-labelledby="h-term"><h2 id="h-term">Terminal del aprendiz</h2><svg class="orn" viewBox="0 0 200 8" aria-hidden="true"><path d="M0 4h200" stroke="var(--deco)" stroke-width="1"/><path d="M0 0h28v8H0z" fill="var(--accent)"/><path d="M28 0l8 4-8 4z" fill="var(--accent)"/></svg>
+<div class="term" role="img" aria-label="Dos comandos de AWS CLI y su salida"><span class="p">$</span> aws s3api put-public-access-block --bucket mi-boveda-reino --public-access-block-configuration "BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true"
+<span class="o">(sin salida: el comando tuvo éxito)</span>
+
+<span class="p">$</span> aws s3api get-public-access-block --bucket mi-boveda-reino
+<span class="o">{
+  "PublicAccessBlockConfiguration": {
+    "BlockPublicAcls": true,
+    "IgnorePublicAcls": true,
+    "BlockPublicPolicy": true,
+    "RestrictPublicBuckets": true
+  }
+}</span></div></section>
+
+<section class="panel achievement span2" aria-labelledby="h-logro"><h2 id="h-logro">Insignia obtenida</h2><svg class="orn" viewBox="0 0 200 8" aria-hidden="true"><path d="M0 4h200" stroke="var(--deco)" stroke-width="1"/><path d="M0 0h28v8H0z" fill="var(--accent)"/><path d="M28 0l8 4-8 4z" fill="var(--accent)"/></svg>
+<div class="badge-box"><svg viewBox="0 0 96 96" role="img" aria-label="Insignia Guardián de la Bóveda"><path d="M48 4l38 12v28c0 22-16 38-38 48C26 82 10 66 10 44V16z" fill="var(--bg)" stroke="var(--deco)" stroke-width="4" stroke-linejoin="round"/><path d="M48 4l38 12v28H48z" fill="var(--accent)" opacity=".85"/><path d="M48 4v88M10 44h76" stroke="var(--deco)" stroke-width="2"/><rect x="36" y="42" width="24" height="20" fill="var(--deco)"/><path d="M41 42v-5a7 7 0 0 1 14 0v5" fill="none" stroke="var(--deco)" stroke-width="4"/><circle cx="48" cy="52" r="3" fill="var(--bg)"/></svg><div><h3>Guardián de la Bóveda</h3><p>Bloqueaste el acceso público de tu primer bucket. <b>+120 XP</b> y un nuevo título para tu perfil.</p></div></div></section>
+</div>
+</main>
+</div>
+
+<script>
+(function(){
+var root=document.documentElement,btn=document.getElementById('theme'),KEY='rdn-theme';
+var def='dark';
+function sys(){return window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'}
+function cur(){var t=root.getAttribute('data-theme');return t||sys()}
+function paint(){var d=cur()==='dark';btn.setAttribute('aria-pressed',d);btn.querySelector('.ti').textContent=d?'🌙':'☀️';btn.querySelector('.tl').textContent=d?'Tema oscuro':'Tema claro'}
+var s=null;try{s=localStorage.getItem(KEY)}catch(e){}
+if(s==='light'||s==='dark')root.setAttribute('data-theme',s);else if(def!=='system')root.setAttribute('data-theme',def);
+paint();
+btn.addEventListener('click',function(){var n=cur()==='dark'?'light':'dark';root.setAttribute('data-theme',n);try{localStorage.setItem(KEY,n)}catch(e){}paint()});
+document.querySelectorAll('.opt').forEach(function(b){b.addEventListener('click',function(){
+ var pressed=b.getAttribute('aria-pressed')==='true';b.setAttribute('aria-pressed',!pressed)})});
+})();
+</script>
+</body>
+</html>

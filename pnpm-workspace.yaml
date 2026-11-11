@@ -1,0 +1,11 @@
+# Paquetes del monorepo. Agregar un paquete nuevo es solo crear la carpeta:
+# apps/web, packages/ui, packages/cli, packages/course-aws, packages/course-demo (fase 2).
+packages:
+  - 'apps/*'
+  - 'packages/*'
+
+# Dependency build scripts are denied unless listed here (pnpm blocks them by default).
+# `pnpm` is only a devDependency so that Turborepo finds the binary when pnpm runs through
+# Corepack; its install script is not needed.
+allowBuilds:
+  pnpm: false

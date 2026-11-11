@@ -32,7 +32,7 @@ Orquestador: Fable. Hasta que existan las definiciones en `.claude/agents/` (tar
 | F1-02 | `CLAUDE.md`, `docs/architecture.md`, ADR-0001 (monorepo), ADR-0002 (event sourcing del progreso), ADR-0003 (verificación por CLI y recibo) | `architect` (Opus) | F1-01 | Documentos completos y coherentes con el código |
 | F1-03 | `.claude/agents/*.md` (7 subagentes) + `docs/agents.md` | `docs-writer` (Sonnet) | F1-01 | Frontmatter válido, herramientas mínimas |
 | F1-04 | `packages/course-sdk`: tipos, esquemas zod, validador, `validate:content` | `architect` (Opus) | F1-01 | Tests de esquemas; rechaza ids duplicados, prerrequisitos inexistentes, i18n incompleto |
-| F1-05 | `packages/engine`: eventos, reducción a progreso, curva de XP, rangos, insignias, rachas, `ProgressStore` en memoria | `engine-dev` (Sonnet) | F1-04 | Cobertura de tests ≥ 90 %; sin dependencias de React ni AWS; ADR-0004 (curva de XP) |
+| F1-05 | `packages/engine`: eventos, reducción a progreso, curva de XP, rangos, insignias, rachas, `ProgressStore` en memoria | `engine-dev` (Sonnet) | F1-04 | Cobertura de tests ≥ 90 %; sin dependencias de React ni AWS; ADR-0005 (curva de XP) |
 | F1-06 | 2 o 3 direcciones visuales medievales (paleta, tipografía, componente de ejemplo) | `ui-dev` (Sonnet) | CP0 | Página comparativa visible en el navegador |
 | F1-07 | Revisión de F1 | `qa-reviewer` (Opus) | F1-01…05 | Informe sin bloqueantes |
 

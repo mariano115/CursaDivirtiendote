@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Códice Iluminado · Reino de la Nube</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&amp;family=JetBrains+Mono:wght@400;600&amp;family=Source+Sans+3:wght@400;600;700&amp;display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:#F4EBD6;--surface:#FBF6E9;--text:#2B2118;--muted:#5C4B3A;--accent:#7A1F2B;--on-accent:#FFF8EC;--accent-text:#7A1F2B;--border:#B89E6E;--code-bg:#EDE2C6;--code-text:#2B2118;--ok:#1F5C3A;--ok-bg:#DDEBD3;--bad:#8C1D1D;--bad-bg:#F6DAD3;--tip-bg:#E3E8EE;--horror-bg:#F3D9D3;--deco:#B8892B;--deco-2:#7A1F2B;--f-title:'Cormorant Garamond',Georgia,'Times New Roman',serif;--f-body:'Source Sans 3',system-ui,-apple-system,'Segoe UI',sans-serif;--f-code:'JetBrains Mono',ui-monospace,Consolas,monospace;}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#1B1612;--surface:#251E18;--text:#EFE4CE;--muted:#BFAE92;--accent:#D9A441;--on-accent:#1B1612;--accent-text:#E2B25A;--border:#6B5A40;--code-bg:#120F0C;--code-text:#EFE4CE;--ok:#9BD3A8;--ok-bg:#1F3326;--bad:#F2A79B;--bad-bg:#3A1D1A;--tip-bg:#1F2630;--horror-bg:#33201C;--deco:#D9A441;--deco-2:#E2B25A;--f-title:'Cormorant Garamond',Georgia,'Times New Roman',serif;--f-body:'Source Sans 3',system-ui,-apple-system,'Segoe UI',sans-serif;--f-code:'JetBrains Mono',ui-monospace,Consolas,monospace;}}
+:root[data-theme="light"]{color-scheme:light;--bg:#F4EBD6;--surface:#FBF6E9;--text:#2B2118;--muted:#5C4B3A;--accent:#7A1F2B;--on-accent:#FFF8EC;--accent-text:#7A1F2B;--border:#B89E6E;--code-bg:#EDE2C6;--code-text:#2B2118;--ok:#1F5C3A;--ok-bg:#DDEBD3;--bad:#8C1D1D;--bad-bg:#F6DAD3;--tip-bg:#E3E8EE;--horror-bg:#F3D9D3;--deco:#B8892B;--deco-2:#7A1F2B;--f-title:'Cormorant Garamond',Georgia,'Times New Roman',serif;--f-body:'Source Sans 3',system-ui,-apple-system,'Segoe UI',sans-serif;--f-code:'JetBrains Mono',ui-monospace,Consolas,monospace;}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#1B1612;--surface:#251E18;--text:#EFE4CE;--muted:#BFAE92;--accent:#D9A441;--on-accent:#1B1612;--accent-text:#E2B25A;--border:#6B5A40;--code-bg:#120F0C;--code-text:#EFE4CE;--ok:#9BD3A8;--ok-bg:#1F3326;--bad:#F2A79B;--bad-bg:#3A1D1A;--tip-bg:#1F2630;--horror-bg:#33201C;--deco:#D9A441;--deco-2:#E2B25A;--f-title:'Cormorant Garamond',Georgia,'Times New Roman',serif;--f-body:'Source Sans 3',system-ui,-apple-system,'Segoe UI',sans-serif;--f-code:'JetBrains Mono',ui-monospace,Consolas,monospace;}
+
+*,*::before,*::after{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--text);font-family:var(--f-body);font-size:1.0625rem;line-height:1.65;overflow-x:hidden}
+img,svg{max-width:100%}
+h1,h2,h3,h4{font-family:var(--f-title);line-height:1.2;margin:0 0 .5rem}
+p{margin:0 0 .9rem}
+a{color:var(--accent-text)}
+:focus-visible{outline:3px solid var(--accent-text);outline-offset:3px;border-radius:4px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.wrap{max-width:1080px;margin:0 auto;padding:0 16px 48px}
+button{font:inherit;cursor:pointer}
+.btn{display:inline-flex;align-items:center;gap:.5rem;min-height:44px;padding:.55rem 1.25rem;background:var(--accent);color:var(--on-accent);border:0;font-weight:700}
+.toggle{min-height:44px;min-width:44px;background:transparent;color:var(--text);border:1px solid var(--border);padding:.3rem .8rem;border-radius:999px;display:inline-flex;gap:.4rem;align-items:center}
+pre,code{font-family:var(--f-code)}
+.code{background:var(--code-bg);color:var(--code-text);padding:1rem;margin:1rem 0;font-size:.9rem;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere;overflow:hidden}
+.code .c{opacity:.8}
+.grid{display:grid;gap:20px;grid-template-columns:1fr}
+.grid>*{min-width:0}
+@media (min-width:900px){.grid{grid-template-columns:1fr 1fr}.span2{grid-column:1/-1}}
+.xpbar{height:14px;background:var(--surface);border:1px solid var(--border);overflow:hidden}
+.xpbar>i{display:block;height:100%;width:68%;background:var(--deco);animation:grow 1.2s ease-out}
+@keyframes grow{from{width:0}}
+.opts{list-style:none;margin:1rem 0;padding:0;display:grid;gap:10px}
+.opt{width:100%;text-align:left;display:flex;gap:.7rem;align-items:flex-start;padding:.75rem 1rem;background:var(--surface);color:var(--text);border:2px solid var(--border);min-height:48px}
+.opt .k{font-weight:700;min-width:1.6rem}
+.opt.good{background:var(--ok-bg);color:var(--ok);border-color:var(--ok)}
+.opt.wrong{background:var(--bad-bg);color:var(--bad);border-color:var(--bad)}
+.fb{display:none;margin:.4rem 0 0;font-size:.95rem}
+.opt.good+.fb,.opt.wrong+.fb{display:block}
+.fb.g{color:var(--ok)}.fb.b{color:var(--bad)}
+.callout{padding:.9rem 1rem;margin:1rem 0}
+.callout.tip{background:var(--tip-bg)}.callout.horror{background:var(--horror-bg)}
+.callout h4{font-size:1.05rem;margin-bottom:.25rem}
+.callout p{margin:0}
+.term{background:var(--code-bg);color:var(--code-text);font-family:var(--f-code);font-size:.88rem;line-height:1.55;padding:1rem;overflow-wrap:anywhere;white-space:pre-wrap}
+.term .p{color:var(--deco-2)}
+.term .o{opacity:.9}
+.tag{display:inline-block;padding:.1rem .6rem;font-size:.85rem;font-weight:700;border:1px solid var(--border);background:var(--surface);color:var(--text)}
+.regions{list-style:none;margin:0;padding:0;display:grid;gap:14px}
+.region{display:flex;gap:14px;align-items:flex-start;padding:14px;background:var(--surface);border:1px solid var(--border)}
+.region .node{flex:none;width:52px;height:52px;display:grid;place-items:center;font-size:1.5rem;background:var(--bg);border:2px solid var(--border)}
+.region h3{font-size:1.15rem;margin-bottom:.1rem}
+.region p{margin:0;font-size:.95rem;color:var(--muted)}
+.region.locked{opacity:1}
+.region.locked h3,.region.locked p{color:var(--muted)}
+.meta{display:flex;flex-wrap:wrap;gap:8px;margin:.6rem 0 1rem}
+.cost{margin:0 0 1rem;font-size:.95rem}
+.badge-box{display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+.badge-box svg{flex:none;width:96px;height:96px}
+.rankup{padding:1rem 1.25rem;margin-bottom:20px}
+.rankup strong{font-family:var(--f-title);font-size:1.25rem}
+.top{display:flex;flex-wrap:wrap;gap:16px;align-items:center;justify-content:space-between}
+.brand{display:flex;gap:12px;align-items:center}
+.brand svg{width:52px;height:52px;flex:none}
+.brand h1{margin:0;font-size:1.7rem}
+.brand small{display:block;color:var(--muted);font-size:.9rem}
+.stats{display:flex;flex-wrap:wrap;gap:16px;align-items:center}
+.rank{font-weight:700}
+.xpwrap{flex:1 1 220px;min-width:200px}
+.xpwrap .lbl{display:flex;justify-content:space-between;font-size:.9rem;color:var(--muted);margin-bottom:4px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+@media (max-width:480px){.brand h1{font-size:1.4rem}.stats{gap:10px}}
+
+/* A: Códice iluminado — una columna, reglas doradas, sin cajas pesadas */
+body{background:var(--bg);font-size:1.125rem}
+.wrap{max-width:780px}
+h1,h2,h3{font-weight:700;letter-spacing:.01em}
+h1{font-size:2.1rem}.brand h1{font-size:2.2rem}
+h2{font-size:1.65rem;font-variant:small-caps;color:var(--accent-text);margin-bottom:.1rem}
+h3{font-size:1.5rem}
+.hdr{padding:22px 0 14px;border-bottom:3px double var(--deco)}
+.hud{padding:14px 0;border-bottom:1px solid var(--border);margin-bottom:22px}
+.grid{grid-template-columns:1fr!important;gap:0}
+.panel{padding:22px 0;border-bottom:1px solid var(--border);background:none}
+.orn{display:block;width:180px;height:10px;margin:0 0 14px}
+.lesson>p:first-of-type::first-letter,.lesson h3+p::first-letter{font-family:var(--f-title);font-weight:700;float:left;font-size:3.6rem;line-height:.8;padding:.3rem .5rem 0 0;color:var(--accent-text)}
+.btn{background:var(--accent);color:var(--on-accent);border:1px solid var(--deco);box-shadow:inset 0 0 0 2px var(--accent),inset 0 0 0 3px var(--deco);border-radius:2px;letter-spacing:.03em}
+.btn:hover{filter:brightness(1.1)}
+.rankup{background:var(--surface);border:1px solid var(--deco);border-left:6px solid var(--deco);margin:0 0 6px;border-radius:2px}
+.regions{position:relative;gap:0}
+.regions::before{content:"";position:absolute;left:25px;top:26px;bottom:26px;border-left:2px dashed var(--deco)}
+.region{background:none;border:0;padding:8px 0;position:relative}
+.region .node{border-radius:50%;background:var(--surface);border-color:var(--deco);z-index:1}
+.region.done .node{background:var(--deco);border-color:var(--deco)}
+.region.current .node{border-color:var(--accent-text);border-width:3px}
+.region.current h3{color:var(--accent-text)}
+.region.locked .node{filter:grayscale(1)}
+.tag{border-radius:2px;font-variant:small-caps;font-size:1rem}
+.code{border-left:4px solid var(--deco);border-radius:2px}
+.callout{border-radius:2px;border-left:5px solid var(--accent-text)}
+.callout.tip{border-left-color:var(--deco)}
+.callout h4{font-family:var(--f-title);font-size:1.3rem}
+.opt{border-radius:2px;border-width:1px}
+.opt.good,.opt.wrong{border-width:2px}
+.xpbar{border-radius:2px;border-color:var(--deco)}
+.term{border-radius:2px;border-top:4px solid var(--deco)}
+.toggle{border-color:var(--deco)}
+.badge-box svg{width:110px;height:110px}
+
+</style>
+</head>
+<body>
+
+<a class="sr" href="#main">Saltar al contenido</a>
+<div class="wrap">
+<header class="top hdr" role="banner">
+  <div class="brand"><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="29" fill="none" stroke="var(--deco)" stroke-width="3"/><circle cx="32" cy="32" r="24" fill="var(--surface)" stroke="var(--accent-text)" stroke-width="1.5"/><path d="M20 40a7 7 0 0 1 1-13.9A10 10 0 0 1 40.5 24 8 8 0 0 1 44 40z" fill="none" stroke="var(--accent-text)" stroke-width="2.5" stroke-linejoin="round"/><path d="M32 44v6M27 47l5 5 5-5" stroke="var(--deco)" stroke-width="2.5" fill="none" stroke-linecap="round"/></svg><div><h1>Reino de la Nube</h1><small>AWS para programadores</small></div></div>
+  <button id="theme" class="toggle" type="button" aria-pressed="false" aria-label="Cambiar entre tema claro y oscuro"><span class="ti" aria-hidden="true">☀️</span><span class="tl">Tema claro</span></button>
+</header>
+<section class="stats hud" aria-label="Tu progreso">
+  <div><span class="rank">🛡️ Rango: Escudero</span></div>
+  <div class="xpwrap"><div class="lbl"><span>XP</span><span>680 / 1000</span></div>
+    <div class="xpbar" role="progressbar" aria-valuemin="0" aria-valuemax="1000" aria-valuenow="680" aria-label="Experiencia hacia Caballero"><i></i></div></div>
+  <div class="tag">🔥 Racha: 7 días</div>
+</section>
+<main id="main">
+<section class="rankup panel" role="status" aria-live="polite"><strong>¡Subiste de rango!</strong> <span>De Aprendiz a <b>Escudero</b>. Próximo destino: Caballero, a 320 XP.</span></section>
+<div class="grid">
+<section class="panel map" aria-labelledby="h-mapa"><h2 id="h-mapa">Mapa del reino</h2><svg class="orn" viewBox="0 0 240 12" aria-hidden="true" preserveAspectRatio="xMinYMid meet"><path d="M0 6h96M144 6h96" stroke="var(--deco)" stroke-width="1.5"/><path d="M120 1l5 5-5 5-5-5z" fill="var(--accent-text)"/><circle cx="104" cy="6" r="2" fill="var(--deco)"/><circle cx="136" cy="6" r="2" fill="var(--deco)"/></svg>
+<ol class="regions">
+ <li class="region done"><div class="node" aria-hidden="true">🏰</div><div><h3>Las Murallas</h3><p>IAM y seguridad básica. <b>Completada</b> ✔ 6 de 6 pergaminos.</p></div></li>
+ <li class="region current" aria-current="step"><div class="node" aria-hidden="true">🗝️</div><div><h3>La Bóveda</h3><p>Almacenamiento con S3. <b>Estás aquí</b>: 3 de 5 pergaminos.</p></div></li>
+ <li class="region locked"><div class="node" aria-hidden="true">🔒</div><div><h3>La Forja</h3><p><b>Bloqueada.</b> Cómputo con EC2 y Lambda. Terminá La Bóveda para entrar.</p></div></li>
+</ol></section>
+
+<section class="panel mission" aria-labelledby="h-mision"><h2 id="h-mision">Misión práctica</h2><svg class="orn" viewBox="0 0 240 12" aria-hidden="true" preserveAspectRatio="xMinYMid meet"><path d="M0 6h96M144 6h96" stroke="var(--deco)" stroke-width="1.5"/><path d="M120 1l5 5-5 5-5-5z" fill="var(--accent-text)"/><circle cx="104" cy="6" r="2" fill="var(--deco)"/><circle cx="136" cy="6" r="2" fill="var(--deco)"/></svg>
+<h3>El Cerrojo de la Bóveda</h3>
+<p><i>Bloquear el acceso público de un bucket S3 en tu cuenta real de AWS.</i></p>
+<div class="meta"><span class="tag">✨ +120 XP</span><span class="tag">⏱️ 15 minutos</span><span class="tag">🧪 Cuenta propia</span></div>
+<p class="cost">💰 <b>Riesgo bajo:</b> menos de USD 0,01.</p>
+<button class="btn" type="button">⚔️ Aceptar misión</button></section>
+
+<section class="panel lesson span2" aria-labelledby="h-leccion"><h2 id="h-leccion">Pergamino 4 · La Bóveda</h2><svg class="orn" viewBox="0 0 240 12" aria-hidden="true" preserveAspectRatio="xMinYMid meet"><path d="M0 6h96M144 6h96" stroke="var(--deco)" stroke-width="1.5"/><path d="M120 1l5 5-5 5-5-5z" fill="var(--accent-text)"/><circle cx="104" cy="6" r="2" fill="var(--deco)"/><circle cx="136" cy="6" r="2" fill="var(--deco)"/></svg>
+<h3>Block Public Access: el cerrojo maestro</h3>
+<p>Un bucket de S3 es privado por defecto, pero una ACL o una política mal escrita puede abrirlo al mundo. <b>Block Public Access</b> es una capa de seguridad que se impone por encima de ambas. Se activa con cuatro opciones y conviene encenderlas todas.</p>
+<pre class="code" tabindex="0"><span class="c"># Activar las cuatro protecciones en un bucket</span>
+aws s3api put-public-access-block \
+  --bucket mi-boveda-reino \
+  --public-access-block-configuration \
+  "BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true"</pre>
+<div class="callout tip"><h4>📜 Dato de examen</h4><p>Block Public Access se puede configurar a nivel de bucket y de cuenta. Si ambos difieren, rige la opción más restrictiva.</p></div>
+<div class="callout horror"><h4>💀 Historia de terror</h4><p>Un equipo guardó copias de seguridad con datos de clientes en un bucket "temporal" y lo abrió para una prueba. Nadie lo cerró. Lo descubrió un investigador externo, no el equipo.</p></div>
+</section>
+
+<section class="panel quiz" aria-labelledby="h-quiz"><h2 id="h-quiz">Prueba del oráculo</h2><svg class="orn" viewBox="0 0 240 12" aria-hidden="true" preserveAspectRatio="xMinYMid meet"><path d="M0 6h96M144 6h96" stroke="var(--deco)" stroke-width="1.5"/><path d="M120 1l5 5-5 5-5-5z" fill="var(--accent-text)"/><circle cx="104" cy="6" r="2" fill="var(--deco)"/><circle cx="136" cy="6" r="2" fill="var(--deco)"/></svg>
+<p><b>Pregunta 2 de 5.</b> Querés que S3 rechace cualquier política de bucket que conceda acceso público. ¿Qué opción activás?</p>
+<ul class="opts">
+ <li><button class="opt wrong" type="button" aria-pressed="true"><span class="k">A</span><span>BlockPublicAcls</span></button><p class="fb b">✖ Incorrecto. Esa opción rechaza ACLs públicas, no políticas de bucket.</p></li>
+ <li><button class="opt good" type="button" aria-pressed="true"><span class="k">B</span><span>BlockPublicPolicy</span></button><p class="fb g">✔ Correcto. Rechaza las políticas de bucket que otorgan acceso público.</p></li>
+ <li><button class="opt" type="button" aria-pressed="false"><span class="k">C</span><span>IgnorePublicAcls</span></button></li>
+ <li><button class="opt" type="button" aria-pressed="false"><span class="k">D</span><span>Activar el versionado del bucket</span></button></li>
+</ul></section>
+
+<section class="panel terminal" aria-labelledby="h-term"><h2 id="h-term">Terminal del aprendiz</h2><svg class="orn" viewBox="0 0 240 12" aria-hidden="true" preserveAspectRatio="xMinYMid meet"><path d="M0 6h96M144 6h96" stroke="var(--deco)" stroke-width="1.5"/><path d="M120 1l5 5-5 5-5-5z" fill="var(--accent-text)"/><circle cx="104" cy="6" r="2" fill="var(--deco)"/><circle cx="136" cy="6" r="2" fill="var(--deco)"/></svg>
+<div class="term" role="img" aria-label="Dos comandos de AWS CLI y su salida"><span class="p">$</span> aws s3api put-public-access-block --bucket mi-boveda-reino --public-access-block-configuration "BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true"
+<span class="o">(sin salida: el comando tuvo éxito)</span>
+
+<span class="p">$</span> aws s3api get-public-access-block --bucket mi-boveda-reino
+<span class="o">{
+  "PublicAccessBlockConfiguration": {
+    "BlockPublicAcls": true,
+    "IgnorePublicAcls": true,
+    "BlockPublicPolicy": true,
+    "RestrictPublicBuckets": true
+  }
+}</span></div></section>
+
+<section class="panel achievement span2" aria-labelledby="h-logro"><h2 id="h-logro">Insignia obtenida</h2><svg class="orn" viewBox="0 0 240 12" aria-hidden="true" preserveAspectRatio="xMinYMid meet"><path d="M0 6h96M144 6h96" stroke="var(--deco)" stroke-width="1.5"/><path d="M120 1l5 5-5 5-5-5z" fill="var(--accent-text)"/><circle cx="104" cy="6" r="2" fill="var(--deco)"/><circle cx="136" cy="6" r="2" fill="var(--deco)"/></svg>
+<div class="badge-box"><svg viewBox="0 0 96 96" role="img" aria-label="Insignia Guardián de la Bóveda"><circle cx="48" cy="48" r="44" fill="var(--surface)" stroke="var(--deco)" stroke-width="4"/><circle cx="48" cy="48" r="36" fill="none" stroke="var(--accent-text)" stroke-width="1.5" stroke-dasharray="3 3"/><rect x="32" y="44" width="32" height="26" rx="3" fill="var(--accent-text)"/><path d="M38 44V36a10 10 0 0 1 20 0v8" fill="none" stroke="var(--deco)" stroke-width="5"/><circle cx="48" cy="56" r="4" fill="var(--surface)"/></svg><div><h3>Guardián de la Bóveda</h3><p>Bloqueaste el acceso público de tu primer bucket. <b>+120 XP</b> y un nuevo título para tu perfil.</p></div></div></section>
+</div>
+</main>
+</div>
+
+<script>
+(function(){
+var root=document.documentElement,btn=document.getElementById('theme'),KEY='rdn-theme';
+var def='system';
+function sys(){return window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'}
+function cur(){var t=root.getAttribute('data-theme');return t||sys()}
+function paint(){var d=cur()==='dark';btn.setAttribute('aria-pressed',d);btn.querySelector('.ti').textContent=d?'🌙':'☀️';btn.querySelector('.tl').textContent=d?'Tema oscuro':'Tema claro'}
+var s=null;try{s=localStorage.getItem(KEY)}catch(e){}
+if(s==='light'||s==='dark')root.setAttribute('data-theme',s);else if(def!=='system')root.setAttribute('data-theme',def);
+paint();
+btn.addEventListener('click',function(){var n=cur()==='dark'?'light':'dark';root.setAttribute('data-theme',n);try{localStorage.setItem(KEY,n)}catch(e){}paint()});
+document.querySelectorAll('.opt').forEach(function(b){b.addEventListener('click',function(){
+ var pressed=b.getAttribute('aria-pressed')==='true';b.setAttribute('aria-pressed',!pressed)})});
+})();
+</script>
+</body>
+</html>

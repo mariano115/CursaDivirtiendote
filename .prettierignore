@@ -1,0 +1,17 @@
+node_modules
+dist
+out
+.next
+.turbo
+coverage
+pnpm-lock.yaml
+# Documentos de otros flujos de trabajo: no se reformatean automáticamente.
+PROMPT_FABLE.md
+docs/syllabus-aws.md
+docs/free-tier.md
+docs/plan.md
+docs/status
+docs/design
+docs/agents.md
+.claude
+.atl

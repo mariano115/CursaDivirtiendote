@@ -1,0 +1,36 @@
+{
+  "name": "reino-de-la-nube",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Reino de la Nube: plataforma educativa gamificada (RPG medieval). Primer curso: AWS para programadores.",
+  "type": "module",
+  "packageManager": "pnpm@12.18.0",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "turbo": "node scripts/turbo.mjs",
+    "dev": "node scripts/turbo.mjs run dev",
+    "build": "node scripts/turbo.mjs run build",
+    "lint": "node scripts/check-workspace-deps.mjs && eslint eslint.config.js scripts && node scripts/turbo.mjs run lint",
+    "typecheck": "node scripts/turbo.mjs run typecheck",
+    "test": "node scripts/turbo.mjs run test && vitest run --config scripts/vitest.config.mjs",
+    "validate:content": "node scripts/turbo.mjs run build --filter=./packages/* && reino-validate-content",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.0",
+    "@reino/course-sdk": "workspace:*",
+    "@types/node": "^24.0.0",
+    "eslint": "^10.14.0",
+    "eslint-config-prettier": "^10.1.8",
+    "globals": "^17.14.0",
+    "pnpm": "12.18.0",
+    "prettier": "^3.9.10",
+    "turbo": "^2.11.10",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.72.2",
+    "vitest": "^5.1.0"
+  }
+}
