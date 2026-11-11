@@ -1,6 +1,6 @@
 # 0003. Verificación por CLI local y recibo
 
-- **Estado:** Aceptado
+- **Estado:** Aceptado; el formato del recibo (v2), la regla de aceptación y la conciliación los reemplaza [0006](0006-recibo-v2-y-conciliacion.md)
 - **Fecha:** 2026-11-10
 - **Tarea:** F1-02 / F1-04
 

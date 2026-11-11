@@ -1,11 +1,21 @@
-import { conditionAtoms, type BadgeDefinition } from './badge.js';
+import { conditionAtoms, type BadgeConditionAtom, type BadgeDefinition } from './badge.js';
 import type { HintPolicy } from './hints.js';
 import { CourseManifestSchema, type CourseManifest, type Level } from './manifest.js';
-import { practiceOf, type Mission, type PracticeBlock } from './mission.js';
+import { practiceOf, quizOf, type Mission, type PracticeBlock } from './mission.js';
 import type { ContentRef, I18nText } from './primitives.js';
 import { templateBlankIds, type QuizDefinition } from './quiz.js';
-import type { LearnerSetting, SettingConditions } from './settings.js';
-import type { CommandMatcher, TerminalScenario } from './terminal.js';
+import {
+  placeholdersIn,
+  settingValueProblem,
+  type LearnerSetting,
+  type SettingConditions,
+} from './settings.js';
+import {
+  compileMatcherPattern,
+  type CommandMatcher,
+  type SimulatedOutput,
+  type TerminalScenario,
+} from './terminal.js';
 import { VerifierSpecSchema, type VerifierPurpose, type VerifierSpec } from './verification.js';
 
 export type ValidationRule =
@@ -14,26 +24,45 @@ export type ValidationRule =
   | 'duplicate-id'
   | 'duplicate-nested-id'
   | 'unknown-prerequisite'
+  | 'duplicate-prerequisite'
   | 'prerequisite-cycle'
+  | 'prerequisite-in-later-level'
+  | 'level-gating'
+  | 'boss-gating'
   | 'unreachable-mission'
   | 'verifiers-not-provided'
   | 'invalid-verifier'
   | 'unknown-verifier'
+  | 'unused-verifier'
   | 'verifier-purpose-mismatch'
   | 'unknown-check'
+  | 'optional-when-not-required'
   | 'permission-not-read-only'
+  | 'read-only-predicate-missing'
   | 'teardown-required'
+  | 'cost-notes-required'
+  | 'cost-estimate-required'
+  | 'cost-lifetime-required'
   | 'missing-translation'
   | 'unknown-skill'
   | 'skill-cycle'
   | 'unknown-badge'
+  | 'unreachable-badge'
   | 'unknown-reference'
   | 'unknown-setting'
   | 'invalid-setting-value'
+  | 'impossible-condition'
+  | 'setting-not-collected'
+  | 'shadowed-variant'
+  | 'duplicate-placeholder'
+  | 'unknown-placeholder'
   | 'hint-floor'
   | 'quiz-answer'
   | 'fill-command-blanks'
-  | 'invalid-pattern';
+  | 'invalid-pattern'
+  // Reported by `reino-validate-content` (course package level), not by `validateCourse`:
+  | 'invalid-course-package'
+  | 'invalid-runtime';
 
 export interface ValidationIssue {
   readonly rule: ValidationRule;
@@ -46,14 +75,20 @@ export interface ValidationIssue {
 export interface ValidateCourseOptions {
   /**
    * Verifiers implemented for this course (full verifiers or just their specs). When omitted,
-   * verifier references cannot be checked and a warning is reported.
+   * verifier references cannot be checked and a warning is reported. Entries are untrusted: a
+   * malformed entry (even `null`) is reported as `invalid-verifier`, never thrown.
    */
-  readonly verifiers?: readonly VerifierSpec[];
+  readonly verifiers?: readonly unknown[];
   /**
    * Course-provided predicate that tells whether a permission is read-only. When given, every
    * `requiredPermissions` entry of every verifier must satisfy it.
    */
   readonly isReadOnlyPermission?: (permission: string) => boolean;
+  /**
+   * When true, a course whose verifiers declare any permission MUST provide
+   * `isReadOnlyPermission` (rule `read-only-predicate-missing`). `reino-validate-content` sets it.
+   */
+  readonly requireReadOnlyPredicate?: boolean;
 }
 
 type Segment = string | number;
@@ -96,12 +131,18 @@ interface MissionEntry {
   readonly mission: Mission;
   readonly path: readonly Segment[];
   readonly level: Level;
+  readonly levelIndex: number;
 }
 
 interface VerifierEntry {
   readonly spec: VerifierSpec;
   readonly path: readonly Segment[];
 }
+
+/** Values a conjunction allows for one setting: a finite set, or "everything except". */
+type ValueSet =
+  | { readonly finite: true; readonly values: ReadonlySet<string> }
+  | { readonly finite: false; readonly excluded: ReadonlySet<string> };
 
 class CourseValidator {
   private readonly issues: ValidationIssue[] = [];
@@ -111,6 +152,8 @@ class CourseValidator {
   private readonly skills = new Set<string>();
   private readonly badges = new Set<string>();
   private readonly verifiers = new Map<string, VerifierEntry>();
+  private readonly referencedVerifiers = new Set<string>();
+  private readonly ancestorCache = new Map<string, ReadonlySet<string>>();
 
   constructor(
     private readonly course: CourseManifest,
@@ -125,7 +168,10 @@ class CourseValidator {
     this.loadVerifiers();
     this.checkMissions();
     this.checkPrerequisiteGraph();
+    this.checkLevelGating();
+    this.checkSettingCollection();
     this.checkBadges();
+    this.checkUnusedVerifiers();
     this.checkTranslations();
     return this.issues;
   }
@@ -181,7 +227,8 @@ class CourseValidator {
       if (level.boss) entries.push([level.boss, ['levels', i, 'boss']]);
       for (const [mission, path] of entries) {
         claim(mission.id, [...path, 'id'], 'mission');
-        if (!this.missions.has(mission.id)) this.missions.set(mission.id, { mission, path, level });
+        if (!this.missions.has(mission.id))
+          this.missions.set(mission.id, { mission, path, level, levelIndex: i });
       }
     });
   }
@@ -227,6 +274,7 @@ class CourseValidator {
 
   private checkTranslations(): void {
     const locales = this.course.locales.supported;
+    const settingPlaceholders = this.settingPlaceholderNames();
     const check = (path: readonly Segment[], text: I18nText): void => {
       const missing = locales.filter((locale) => text[locale] === undefined);
       if (missing.length > 0)
@@ -243,16 +291,67 @@ class CourseValidator {
           `Locale(s) not declared by the course: ${extra.join(', ')}.`,
           'warning',
         );
+      // Simulated terminals are checked with their fixtures in checkTerminal.
+      if (!path.includes('terminal'))
+        for (const value of Object.values(text))
+          this.checkPlaceholders(value, settingPlaceholders, path);
     };
     forEachManifestText(this.course, check);
     for (const { spec, path } of this.verifiers.values()) forEachVerifierText(spec, path, check);
   }
 
+  // --- placeholders ---------------------------------------------------------------------
+
+  private settingPlaceholderNames(): Set<string> {
+    const names = new Set<string>();
+    for (const setting of this.settings.values())
+      if (setting.placeholder !== undefined) names.add(setting.placeholder);
+    return names;
+  }
+
+  private checkPlaceholders(
+    text: string,
+    allowed: ReadonlySet<string>,
+    path: readonly Segment[],
+  ): void {
+    const unknown = [...new Set(placeholdersIn(text))].filter((name) => !allowed.has(name));
+    if (unknown.length > 0)
+      this.report(
+        'unknown-placeholder',
+        path,
+        `Unknown placeholder(s) ${unknown.map((n) => `{{${n}}}`).join(', ')}: not a setting placeholder${path.includes('terminal') ? ' nor a fixture of the scenario' : ''}.`,
+      );
+  }
+
+  /** A plausible value per placeholder, to check that interpolated regexes still compile. */
+  private samplePlaceholderValues(): Record<string, string> {
+    const values: Record<string, string> = {};
+    for (const setting of this.settings.values()) {
+      if (setting.placeholder === undefined) continue;
+      values[setting.placeholder] =
+        setting.default ??
+        (setting.type === 'choice' ? setting.options[0]?.value : setting.examples?.[0]) ??
+        'sample';
+    }
+    return values;
+  }
+
   // --- settings ---------------------------------------------------------------------------
 
   private checkSettings(): void {
+    const placeholders = new Map<string, string>();
     this.course.settings?.forEach((setting, i) => {
       const path = ['settings', i];
+      if (setting.placeholder !== undefined) {
+        const previous = placeholders.get(setting.placeholder);
+        if (previous !== undefined)
+          this.report(
+            'duplicate-placeholder',
+            [...path, 'placeholder'],
+            `Placeholder {{${setting.placeholder}}} is already bound to setting "${previous}".`,
+          );
+        else placeholders.set(setting.placeholder, setting.key);
+      }
       if (setting.type === 'choice') {
         const values = new Set<string>();
         setting.options.forEach((option, j) => {
@@ -294,21 +393,14 @@ class CourseValidator {
   private checkSettingValue(key: string, value: string, path: readonly Segment[]): void {
     const setting = this.settings.get(key);
     if (setting === undefined) return;
-    if (setting.type === 'choice' && !setting.options.some((o) => o.value === value))
-      this.report(
-        'invalid-setting-value',
-        path,
-        `"${value}" is not an option of setting "${key}".`,
-      );
-    if (setting.type === 'text' && setting.pattern !== undefined) {
-      const regex = compile(`^(?:${setting.pattern})$`, '');
-      if (regex !== undefined && !regex.test(value))
-        this.report(
-          'invalid-setting-value',
-          path,
-          `"${value}" does not match the pattern of setting "${key}".`,
-        );
-    }
+    if (
+      setting.type === 'text' &&
+      setting.pattern !== undefined &&
+      compile(setting.pattern, '') === undefined
+    )
+      return; // the pattern itself is reported
+    const problem = settingValueProblem(setting, value);
+    if (problem !== undefined) this.report('invalid-setting-value', path, problem);
   }
 
   private checkSettingKey(key: string, path: readonly Segment[]): boolean {
@@ -317,18 +409,71 @@ class CourseValidator {
     return false;
   }
 
+  /** Values of `setting` allowed by the conditions of a conjunction that talk about it. */
+  private allowedValues(setting: LearnerSetting, conditions: SettingConditions): ValueSet {
+    let set: ValueSet =
+      setting.type === 'choice'
+        ? { finite: true, values: new Set(setting.options.map((o) => o.value)) }
+        : { finite: false, excluded: new Set() };
+    for (const condition of conditions) {
+      if (condition.setting !== setting.key) continue;
+      const current: ValueSet = set;
+      if ('in' in condition) {
+        const valid = condition.in.filter((v) => settingValueProblem(setting, v) === undefined);
+        const kept = current.finite
+          ? valid.filter((v) => current.values.has(v))
+          : valid.filter((v) => !current.excluded.has(v));
+        set = { finite: true, values: new Set(kept) };
+      } else {
+        const removed = new Set(condition.notIn);
+        set = current.finite
+          ? { finite: true, values: new Set([...current.values].filter((v) => !removed.has(v))) }
+          : { finite: false, excluded: new Set([...current.excluded, ...removed]) };
+      }
+    }
+    return set;
+  }
+
   private checkConditions(
     conditions: SettingConditions | undefined,
     path: readonly Segment[],
   ): void {
-    conditions?.forEach((condition, i) => {
+    if (conditions === undefined) return;
+    const known = new Set<string>();
+    conditions.forEach((condition, i) => {
       if (!this.checkSettingKey(condition.setting, [...path, i, 'setting'])) return;
+      known.add(condition.setting);
       const values = 'in' in condition ? condition.in : condition.notIn;
       const field = 'in' in condition ? 'in' : 'notIn';
       values.forEach((value, j) => {
         this.checkSettingValue(condition.setting, value, [...path, i, field, j]);
       });
     });
+    for (const key of known) {
+      const setting = this.settings.get(key);
+      if (setting === undefined) continue;
+      const allowed = this.allowedValues(setting, conditions);
+      if (allowed.finite && allowed.values.size === 0)
+        this.report(
+          'impossible-condition',
+          path,
+          setting.type === 'choice'
+            ? `No value of setting "${key}" satisfies these conditions (options: ${setting.options.map((o) => o.value).join(', ')}).`
+            : `No value of setting "${key}" satisfies these conditions.`,
+        );
+    }
+  }
+
+  /** True when every settings assignment that satisfies `later` also satisfies `earlier`. */
+  private isShadowed(earlier: SettingConditions, later: SettingConditions): boolean {
+    for (const key of new Set(earlier.map((c) => c.setting))) {
+      const setting = this.settings.get(key);
+      if (setting === undefined) return false;
+      const a = this.allowedValues(setting, later);
+      const b = this.allowedValues(setting, earlier);
+      if (!isSubset(a, b)) return false;
+    }
+    return true;
   }
 
   // --- skills ---------------------------------------------------------------------------
@@ -377,10 +522,19 @@ class CourseValidator {
       );
       return;
     }
+    let predicateNeeded = false as boolean;
     provided.forEach((candidate, i) => {
       const path: Segment[] = ['verifiers', i];
-      const { run, ...spec } = candidate as VerifierSpec & { run?: unknown };
-      const parsed = VerifierSpecSchema.safeParse(spec);
+      if (typeof candidate !== 'object' || candidate === null || Array.isArray(candidate)) {
+        this.report(
+          'invalid-verifier',
+          path,
+          `A verifier must be an object (got ${candidate === null ? 'null' : Array.isArray(candidate) ? 'an array' : typeof candidate}).`,
+        );
+        return;
+      }
+      const data = Object.fromEntries(Object.entries(candidate).filter(([key]) => key !== 'run'));
+      const parsed = VerifierSpecSchema.safeParse(data);
       if (!parsed.success) {
         for (const issue of parsed.error.issues)
           this.report(
@@ -407,14 +561,23 @@ class CourseValidator {
           );
         params.add(param.name);
       });
+      if (verifier.requiredPermissions.length > 0) predicateNeeded = true;
       verifier.checks.forEach((check, j) => {
-        this.checkConditions(check.appliesWhen, [...path, 'checks', j, 'appliesWhen']);
-        this.checkConditions(check.optionalWhen, [...path, 'checks', j, 'optionalWhen']);
+        const checkPath = [...path, 'checks', j];
+        this.checkConditions(check.appliesWhen, [...checkPath, 'appliesWhen']);
+        this.checkConditions(check.optionalWhen, [...checkPath, 'optionalWhen']);
+        if (check.optionalWhen !== undefined && check.severity !== 'required')
+          this.report(
+            'optional-when-not-required',
+            [...checkPath, 'optionalWhen'],
+            `optionalWhen only makes sense on a required check ("${check.id}" is ${check.severity}).`,
+          );
+        if (check.permissions !== undefined && check.permissions.length > 0) predicateNeeded = true;
         check.permissions?.forEach((permission, k) => {
           if (!verifier.requiredPermissions.includes(permission))
             this.report(
               'unknown-reference',
-              [...path, 'checks', j, 'permissions', k],
+              [...checkPath, 'permissions', k],
               `Permission "${permission}" is not listed in requiredPermissions.`,
               'warning',
             );
@@ -431,9 +594,20 @@ class CourseValidator {
             );
         });
     });
+    if (
+      predicateNeeded &&
+      this.options.requireReadOnlyPredicate === true &&
+      this.options.isReadOnlyPermission === undefined
+    )
+      this.report(
+        'read-only-predicate-missing',
+        ['verifiers'],
+        'Verifiers declare permissions, so the course must export isReadOnlyPermission(permission) to prove they are read-only.',
+      );
   }
 
   private checkVerifierRef(id: string, purpose: VerifierPurpose, path: readonly Segment[]): void {
+    this.referencedVerifiers.add(id);
     if (this.options.verifiers === undefined) return;
     const entry = this.verifiers.get(id);
     if (entry === undefined) {
@@ -452,6 +626,17 @@ class CourseValidator {
       );
   }
 
+  private checkUnusedVerifiers(): void {
+    for (const [id, { path }] of this.verifiers)
+      if (!this.referencedVerifiers.has(id))
+        this.report(
+          'unused-verifier',
+          [...path, 'id'],
+          `Verifier "${id}" is not referenced by any mission.`,
+          'warning',
+        );
+  }
+
   // --- missions ---------------------------------------------------------------------------
 
   private checkMissions(): void {
@@ -465,9 +650,20 @@ class CourseValidator {
           this.report('unknown-badge', [...path, 'badges', i], `Unknown badge "${badge}".`);
       });
       if (mission.variants) {
-        this.unique(mission.variants, [...path, 'variants'], 'variant');
-        mission.variants.forEach((variant, i) => {
+        const variants = mission.variants;
+        this.unique(variants, [...path, 'variants'], 'variant');
+        variants.forEach((variant, i) => {
           this.checkConditions(variant.when, [...path, 'variants', i, 'when']);
+          const shadowing = variants
+            .slice(0, i)
+            .find((earlier) => this.isShadowed(earlier.when, variant.when));
+          if (shadowing !== undefined)
+            this.report(
+              'shadowed-variant',
+              [...path, 'variants', i],
+              `Variant "${variant.id}" never applies: every learner it matches already matches the earlier variant "${shadowing.id}" (the first matching variant wins).`,
+              'warning',
+            );
         });
       }
       switch (mission.kind) {
@@ -588,34 +784,72 @@ class CourseValidator {
     this.unique(hints, [...path, 'hints'], 'hint');
   }
 
-  private checkMatcher(matcher: CommandMatcher, path: readonly Segment[]): void {
-    if (matcher.type === 'regex' && compile(matcher.pattern, matcher.flags ?? '') === undefined)
+  private checkMatcher(
+    matcher: CommandMatcher,
+    path: readonly Segment[],
+    allowed: ReadonlySet<string>,
+    samples: Readonly<Record<string, string>>,
+  ): void {
+    if (matcher.type === 'exact') {
+      this.checkPlaceholders(matcher.command, allowed, [...path, 'command']);
+      return;
+    }
+    this.checkPlaceholders(matcher.pattern, allowed, [...path, 'pattern']);
+    try {
+      compileMatcherPattern(matcher, samples);
+    } catch {
       this.report(
         'invalid-pattern',
         [...path, 'pattern'],
-        `Invalid regular expression: ${matcher.pattern}`,
+        `Invalid regular expression (after interpolating sample placeholder values): ${matcher.pattern}`,
       );
+    }
+  }
+
+  private checkOutput(
+    output: SimulatedOutput,
+    path: readonly Segment[],
+    allowed: ReadonlySet<string>,
+  ): void {
+    if (output.stdout !== undefined)
+      this.checkPlaceholders(output.stdout, allowed, [...path, 'stdout']);
+    if (output.stderr !== undefined)
+      this.checkPlaceholders(output.stderr, allowed, [...path, 'stderr']);
   }
 
   private checkTerminal(terminal: TerminalScenario, xp: number, path: readonly Segment[]): void {
     this.checkHintFloor(terminal.hintPolicy, xp, [...path, 'hintPolicy']);
     this.unique(terminal.steps, [...path, 'steps'], 'step');
+    // Fixtures win over setting placeholders with the same name (see TerminalScenario.fixtures).
+    const allowed = new Set([
+      ...this.settingPlaceholderNames(),
+      ...Object.keys(terminal.fixtures ?? {}),
+    ]);
+    const samples = { ...this.samplePlaceholderValues(), ...terminal.fixtures };
+    if (terminal.shellPrompt !== undefined)
+      this.checkPlaceholders(terminal.shellPrompt, allowed, [...path, 'shellPrompt']);
+    terminalTexts(terminal, path, (textPath, text) => {
+      for (const value of Object.values(text)) this.checkPlaceholders(value, allowed, textPath);
+    });
     const hints: { id: string }[] = [];
     terminal.steps.forEach((step, i) => {
       const sPath = [...path, 'steps', i];
       hints.push(...(step.hints ?? []));
       step.accept.forEach((matcher, j) => {
-        this.checkMatcher(matcher, [...sPath, 'accept', j]);
+        this.checkMatcher(matcher, [...sPath, 'accept', j], allowed, samples);
       });
+      this.checkOutput(step.output, [...sPath, 'output'], allowed);
       if (step.traps) {
         this.unique(step.traps, [...sPath, 'traps'], 'trap');
         step.traps.forEach((trap, j) => {
-          this.checkMatcher(trap.match, [...sPath, 'traps', j, 'match']);
+          this.checkMatcher(trap.match, [...sPath, 'traps', j, 'match'], allowed, samples);
+          this.checkOutput(trap.output, [...sPath, 'traps', j, 'output'], allowed);
         });
       }
     });
     terminal.ambient?.forEach((entry, i) => {
-      this.checkMatcher(entry.match, [...path, 'ambient', i, 'match']);
+      this.checkMatcher(entry.match, [...path, 'ambient', i, 'match'], allowed, samples);
+      this.checkOutput(entry.output, [...path, 'ambient', i, 'output'], allowed);
     });
     this.unique(hints, [...path, 'hints'], 'hint');
   }
@@ -634,6 +868,26 @@ class CourseValidator {
         [...path, 'teardown'],
         `A practice with costRisk "${practice.costRisk}" must declare a verified teardown.`,
       );
+    if (practice.costRisk !== 'none') {
+      if (practice.costNotes === undefined)
+        this.report(
+          'cost-notes-required',
+          [...path, 'costNotes'],
+          `A practice with costRisk "${practice.costRisk}" must explain its cost in costNotes.`,
+        );
+      if (practice.costEstimate === undefined)
+        this.report(
+          'cost-estimate-required',
+          [...path, 'costEstimate'],
+          `A practice with costRisk "${practice.costRisk}" must declare a costEstimate.`,
+        );
+    }
+    if (practice.costRisk === 'watch' && practice.maxLifetimeMinutes === undefined)
+      this.report(
+        'cost-lifetime-required',
+        [...path, 'maxLifetimeMinutes'],
+        'A practice with costRisk "watch" must declare maxLifetimeMinutes.',
+      );
     if (practice.selfChecks) {
       this.unique(practice.selfChecks, [...path, 'selfChecks'], 'self-check');
       practice.selfChecks.forEach((selfCheck, i) => {
@@ -644,17 +898,58 @@ class CourseValidator {
 
   // --- prerequisite graph -------------------------------------------------------------------
 
+  private knownPrerequisites(mission: Mission): string[] {
+    return [...new Set(mission.prerequisites.filter((p) => this.missions.has(p)))];
+  }
+
+  /** Every mission a mission depends on, transitively (cycle-safe). */
+  private ancestors(id: string): ReadonlySet<string> {
+    const cached = this.ancestorCache.get(id);
+    if (cached !== undefined) return cached;
+    const result = new Set<string>();
+    const start = this.missions.get(id);
+    const stack = start === undefined ? [] : this.knownPrerequisites(start.mission);
+    while (stack.length > 0) {
+      const next = stack.pop();
+      if (next === undefined || result.has(next)) continue;
+      result.add(next);
+      const entry = this.missions.get(next);
+      if (entry !== undefined) stack.push(...this.knownPrerequisites(entry.mission));
+    }
+    this.ancestorCache.set(id, result);
+    return result;
+  }
+
   private checkPrerequisiteGraph(): void {
     const edges = new Map<string, string[]>();
-    for (const [id, { mission, path }] of this.missions) {
+    for (const [id, { mission, path, levelIndex }] of this.missions) {
       const known: string[] = [];
+      const seen = new Set<string>();
       mission.prerequisites.forEach((prerequisite, i) => {
-        if (this.missions.has(prerequisite)) known.push(prerequisite);
-        else
+        if (seen.has(prerequisite)) {
+          this.report(
+            'duplicate-prerequisite',
+            [...path, 'prerequisites', i],
+            `Prerequisite "${prerequisite}" is listed twice.`,
+          );
+          return;
+        }
+        seen.add(prerequisite);
+        const target = this.missions.get(prerequisite);
+        if (target === undefined) {
           this.report(
             'unknown-prerequisite',
             [...path, 'prerequisites', i],
             `Prerequisite "${prerequisite}" is not a mission of the course.`,
+          );
+          return;
+        }
+        known.push(prerequisite);
+        if (target.levelIndex > levelIndex)
+          this.report(
+            'prerequisite-in-later-level',
+            [...path, 'prerequisites', i],
+            `Prerequisite "${prerequisite}" belongs to a later level ("${target.level.id}") than mission "${id}" ("${this.missions.get(id)?.level.id ?? '?'}").`,
           );
       });
       edges.set(id, known);
@@ -723,6 +1018,104 @@ class CourseValidator {
         );
   }
 
+  /**
+   * Level order is real: every mission of level i depends (transitively) on the boss of level
+   * i-1, or on at least one mission of level i-1 when that level has no boss; and every boss
+   * depends on at least one mission of its own level.
+   */
+  private checkLevelGating(): void {
+    const levels = this.course.levels;
+    levels.forEach((level, i) => {
+      const own = [...level.missions, ...(level.boss ? [level.boss] : [])];
+      if (i > 0) {
+        const previous = levels[i - 1];
+        if (previous === undefined) return;
+        for (const mission of own) {
+          const entry = this.missions.get(mission.id);
+          if (entry?.mission !== mission) continue;
+          const ancestors = this.ancestors(mission.id);
+          const ok =
+            previous.boss !== undefined
+              ? ancestors.has(previous.boss.id)
+              : previous.missions.some((m) => ancestors.has(m.id));
+          if (!ok)
+            this.report(
+              'level-gating',
+              [...entry.path, 'prerequisites'],
+              previous.boss !== undefined
+                ? `Mission "${mission.id}" (level "${level.id}") must depend, directly or transitively, on the boss of the previous level ("${previous.boss.id}").`
+                : `Mission "${mission.id}" (level "${level.id}") must depend, directly or transitively, on at least one mission of the previous level ("${previous.id}").`,
+            );
+        }
+      }
+      if (level.boss !== undefined) {
+        const entry = this.missions.get(level.boss.id);
+        if (entry?.mission !== level.boss) return;
+        const ancestors = this.ancestors(level.boss.id);
+        if (!level.missions.some((m) => ancestors.has(m.id)))
+          this.report(
+            'boss-gating',
+            [...entry.path, 'prerequisites'],
+            `Boss "${level.boss.id}" must depend, directly or transitively, on at least one mission of its own level ("${level.id}").`,
+          );
+      }
+    });
+  }
+
+  /**
+   * A setting used by the conditions of a mission (its variants, the checks of its verifiers,
+   * its self-checks) must be collected by a lesson the mission depends on (transitively), so the
+   * learner has recorded it before reaching the mission.
+   */
+  private checkSettingCollection(): void {
+    const declaredBy = new Map<string, readonly string[]>();
+    for (const { mission } of this.missions.values())
+      if (mission.kind === 'lesson' && mission.declaresSettings)
+        declaredBy.set(mission.id, mission.declaresSettings.settings);
+
+    for (const [id, { mission, path }] of this.missions) {
+      const usages: { key: string; path: readonly Segment[] }[] = [];
+      const collect = (conditions: SettingConditions | undefined, at: readonly Segment[]): void => {
+        conditions?.forEach((condition, i) => {
+          usages.push({ key: condition.setting, path: [...at, i, 'setting'] });
+        });
+      };
+      mission.variants?.forEach((variant, i) => {
+        collect(variant.when, [...path, 'variants', i, 'when']);
+      });
+      const practice = practiceOf(mission);
+      if (practice !== undefined) {
+        const practicePath =
+          mission.kind === 'boss' ? [...path, 'challenge', 'practice'] : [...path, 'practice'];
+        practice.selfChecks?.forEach((selfCheck, i) => {
+          collect(selfCheck.appliesWhen, [...practicePath, 'selfChecks', i, 'appliesWhen']);
+        });
+        for (const verifierId of [practice.verifierId, practice.teardown?.verifierId]) {
+          const entry = verifierId === undefined ? undefined : this.verifiers.get(verifierId);
+          entry?.spec.checks.forEach((check, j) => {
+            collect(check.appliesWhen, [...entry.path, 'checks', j, 'appliesWhen']);
+            collect(check.optionalWhen, [...entry.path, 'checks', j, 'optionalWhen']);
+          });
+        }
+      }
+      if (usages.length === 0) continue;
+      const collected = new Set<string>();
+      for (const ancestor of this.ancestors(id))
+        for (const key of declaredBy.get(ancestor) ?? []) collected.add(key);
+      const reported = new Set<string>();
+      for (const usage of usages) {
+        if (!this.settings.has(usage.key) || collected.has(usage.key) || reported.has(usage.key))
+          continue;
+        reported.add(usage.key);
+        this.report(
+          'setting-not-collected',
+          usage.path,
+          `Mission "${id}" uses setting "${usage.key}" in a condition, but no lesson it depends on declares it (declaresSettings).`,
+        );
+      }
+    }
+  }
+
   // --- badges -------------------------------------------------------------------------------
 
   private checkBadges(): void {
@@ -735,29 +1128,42 @@ class CourseValidator {
     });
   }
 
-  private checkBadgeAtom(
-    atom: ReturnType<typeof conditionAtoms>[number],
-    path: readonly Segment[],
-  ): void {
+  private checkBadgeAtom(atom: BadgeConditionAtom, path: readonly Segment[]): void {
     const mission = (id: string): Mission | undefined => {
       const entry = this.missions.get(id);
       if (entry === undefined)
         this.report('unknown-reference', [...path, 'missionId'], `Unknown mission "${id}".`);
       return entry?.mission;
     };
-    const level = (id: string): void => {
-      if (!this.levels.has(id))
+    const level = (id: string): Level | undefined => {
+      const found = this.levels.get(id);
+      if (found === undefined)
         this.report('unknown-reference', [...path, 'levelId'], `Unknown level "${id}".`);
+      return found;
     };
+    const unreachable = (message: string): void => {
+      this.report('unreachable-badge', path, message, 'warning');
+    };
+    const all = [...this.missions.values()].map((entry) => entry.mission);
     switch (atom.type) {
       case 'mission-completed':
         mission(atom.missionId);
         break;
       case 'level-completed':
-      case 'level-teardowns-verified':
-      case 'perfect-quizzes':
         level(atom.levelId);
         break;
+      case 'level-teardowns-verified': {
+        const found = level(atom.levelId);
+        if (found !== undefined && !levelMissions(found).some((m) => practiceOf(m)?.teardown))
+          unreachable(`Level "${atom.levelId}" has no teardown to verify.`);
+        break;
+      }
+      case 'perfect-quizzes': {
+        const found = level(atom.levelId);
+        if (found !== undefined && !levelMissions(found).some((m) => quizOf(m) !== undefined))
+          unreachable(`Level "${atom.levelId}" has no quiz.`);
+        break;
+      }
       case 'teardown-verified': {
         const m = mission(atom.missionId);
         if (m && practiceOf(m)?.teardown === undefined)
@@ -798,12 +1204,36 @@ class CourseValidator {
         this.checkSettingKey(atom.key, [...path, 'key']);
         break;
       case 'verifications':
-      case 'completions-without-hints':
+        if (!all.some((m) => practiceOf(m) !== undefined))
+          unreachable('The course has no verified practice, so no verification can be recorded.');
+        break;
+      case 'completions-without-hints': {
+        const possible = all.filter((m) =>
+          atom.kinds.some((kind) => (kind === 'quiz' ? quizOf(m) !== undefined : m.kind === kind)),
+        ).length;
+        if (atom.minCount > possible)
+          unreachable(
+            `minCount ${atom.minCount} is greater than the ${possible} mission(s) of kind ${atom.kinds.join('/')} in the course.`,
+          );
+        break;
+      }
       case 'streak':
       case 'xp-total':
         break;
     }
   }
+}
+
+function levelMissions(level: Level): Mission[] {
+  return level.boss === undefined ? [...level.missions] : [...level.missions, level.boss];
+}
+
+function isSubset(a: ValueSet, b: ValueSet): boolean {
+  if (a.finite && b.finite) return [...a.values].every((v) => b.values.has(v));
+  if (a.finite && !b.finite) return [...a.values].every((v) => !b.excluded.has(v));
+  if (!a.finite && b.finite) return false;
+  if (!a.finite && !b.finite) return [...b.excluded].every((v) => a.excluded.has(v));
+  return false;
 }
 
 function compile(pattern: string, flags: string): RegExp | undefined {
@@ -881,7 +1311,7 @@ function practiceTexts(
   path: readonly Segment[],
   visit: TextVisitor,
 ): void {
-  visit([...path, 'freeTier', 'notes'], practice.freeTier.notes);
+  opt(practice.costNotes?.notes, [...path, 'costNotes', 'notes'], visit);
   opt(practice.costEstimate?.notes, [...path, 'costEstimate', 'notes'], visit);
   contentRef(practice.teardown?.instructions, [...path, 'teardown', 'instructions'], visit);
   practice.selfChecks?.forEach((s, i) => {

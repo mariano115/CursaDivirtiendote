@@ -9,11 +9,12 @@
     "node": ">=24"
   },
   "scripts": {
+    "turbo": "node scripts/turbo.mjs",
     "dev": "node scripts/turbo.mjs run dev",
     "build": "node scripts/turbo.mjs run build",
-    "lint": "node scripts/check-workspace-deps.mjs && node scripts/turbo.mjs run lint",
+    "lint": "node scripts/check-workspace-deps.mjs && eslint eslint.config.js scripts && node scripts/turbo.mjs run lint",
     "typecheck": "node scripts/turbo.mjs run typecheck",
-    "test": "node scripts/turbo.mjs run test",
+    "test": "node scripts/turbo.mjs run test && vitest run --config scripts/vitest.config.mjs",
     "validate:content": "node scripts/turbo.mjs run build --filter=./packages/* && reino-validate-content",
     "format": "prettier --write .",
     "format:check": "prettier --check ."

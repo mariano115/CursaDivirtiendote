@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { IdSchema, IsoDateTimeSchema, SemverSchema, XpAmountSchema } from './primitives.js';
+import { VerifierPurposeSchema } from './verification.js';
 
 /**
  * Progress is event-sourced (docs/adr/0002): hosts append immutable events and the engine
@@ -20,6 +21,11 @@ const eventBase = {
   at: IsoDateTimeSchema,
 };
 
+/**
+ * The mission was completed for the first time. Emitted ONCE per mission and course: hosts do not
+ * emit it again on a re-verification or a repeated quiz. It is the ONLY event that awards the
+ * mission XP. (Should an export contain two, the engine counts only the first by `at`.)
+ */
 export const MissionCompletedEventSchema = z.strictObject({
   ...eventBase,
   type: z.literal('mission.completed'),
@@ -29,15 +35,35 @@ export const MissionCompletedEventSchema = z.strictObject({
   /** Fraction of right answers, for quizzes. */
   score: z.number().min(0).max(1).optional(),
   hintsUsed: z.number().int().nonnegative().optional(),
-  /** Encoded verification receipt, for verified missions. */
+  /** Encoded receipt that completed a verified mission (also recorded as `verification.recorded`). */
   receipt: z.string().min(1).optional(),
 });
 
+/**
+ * The teardown of a practice was verified for the first time. Emitted ONCE per mission; it is the
+ * only event that awards the teardown `bonusXp`.
+ */
 export const TeardownVerifiedEventSchema = z.strictObject({
   ...eventBase,
   type: z.literal('teardown.verified'),
   missionId: IdSchema,
   bonusXp: XpAmountSchema,
+  receipt: z.string().min(1),
+});
+
+/**
+ * A receipt was accepted (`checkReceiptAgainstCourse` + unused nonce). Emitted for EVERY accepted
+ * receipt, re-verifications included, of kind `verify` or `teardown`. Awards no XP. Badge
+ * conditions `checks-passed` and `verifications` are evaluated over these events. The first
+ * accepted `verify` receipt of a mission is accompanied by `mission.completed`, and the first
+ * `teardown` one by `teardown.verified`.
+ */
+export const VerificationRecordedEventSchema = z.strictObject({
+  ...eventBase,
+  type: z.literal('verification.recorded'),
+  missionId: IdSchema,
+  kind: VerifierPurposeSchema,
+  /** The encoded receipt (`encodeReceipt`). */
   receipt: z.string().min(1),
 });
 
@@ -93,6 +119,7 @@ export const SelfCheckDeclaredEventSchema = z.strictObject({
 export const ProgressEventSchema = z.discriminatedUnion('type', [
   MissionCompletedEventSchema,
   TeardownVerifiedEventSchema,
+  VerificationRecordedEventSchema,
   QuizAnsweredEventSchema,
   HintUsedEventSchema,
   TerminalStepCompletedEventSchema,
@@ -114,38 +141,142 @@ export const ProgressExportSchema = z.strictObject({
 });
 export type ProgressExport = z.infer<typeof ProgressExportSchema>;
 
+/** Envelope of an export, before its events are parsed one by one. */
+const ProgressExportEnvelopeSchema = z.strictObject({
+  format: z.literal(PROGRESS_EXPORT_FORMAT),
+  version: z.literal(1),
+  exportedAt: IsoDateTimeSchema,
+  events: z.array(z.unknown()),
+});
+
 export type ParseResult<T> =
   { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: string };
 
+// --- Event migrations ------------------------------------------------------------------------
+
 /**
- * Parses an event of any known schema version, migrating it to the current one.
- * Today only version 1 exists; future versions add a migration step here.
+ * Upgrades a raw event of schema version N to version N+1 (it must set `schemaVersion: N + 1`).
+ * Migrations receive untrusted JSON: they reshape fields, and the result is validated afterwards.
  */
-export function parseProgressEvent(raw: unknown): ParseResult<ProgressEvent> {
-  const result = ProgressEventSchema.safeParse(raw);
-  if (result.success) return { ok: true, value: result.data };
-  const first = result.error.issues[0];
-  return {
-    ok: false,
-    error: `${first?.path.join('.') ?? ''}: ${first?.message ?? 'invalid progress event'}`,
-  };
+export type ProgressEventMigration = (
+  event: Readonly<Record<string, unknown>>,
+) => Record<string, unknown>;
+
+/** Migrations by the schema version they upgrade FROM. */
+export type ProgressEventMigrations = Readonly<Record<number, ProgressEventMigration>>;
+
+/**
+ * Registry of event migrations. Empty today (only version 1 exists). When an event changes
+ * shape: bump `PROGRESS_EVENT_SCHEMA_VERSION` to N+1 and add `[N]: (event) => ({ ...upgraded,
+ * schemaVersion: N + 1 })`. Stored events are never rewritten: they are migrated when read.
+ */
+export const progressEventMigrations: ProgressEventMigrations = {};
+
+function firstIssue(error: z.ZodError, fallback: string): string {
+  const first = error.issues[0];
+  if (first === undefined) return fallback;
+  return first.path.length === 0 ? first.message : `${first.path.join('.')}: ${first.message}`;
 }
 
-/** Parses an export document (JSON text). */
-export function parseProgressExport(json: string): ParseResult<ProgressExport> {
+/**
+ * Parses an event of any known schema version, migrating it step by step to the current one with
+ * `migrations` (default: `progressEventMigrations`), and validates the result. Never throws.
+ */
+export function parseProgressEvent(
+  raw: unknown,
+  migrations: ProgressEventMigrations = progressEventMigrations,
+): ParseResult<ProgressEvent> {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw))
+    return { ok: false, error: 'The event is not an object.' };
+  let event = raw as Readonly<Record<string, unknown>>;
+  const declared = event.schemaVersion;
+  if (typeof declared !== 'number' || !Number.isInteger(declared))
+    return { ok: false, error: 'schemaVersion: must be an integer.' };
+  let version: number = declared;
+  if (version > PROGRESS_EVENT_SCHEMA_VERSION)
+    return {
+      ok: false,
+      error: `schemaVersion: version ${version} is newer than this app understands (${PROGRESS_EVENT_SCHEMA_VERSION}).`,
+    };
+  while (version < PROGRESS_EVENT_SCHEMA_VERSION) {
+    const migrate = migrations[version];
+    if (migrate === undefined)
+      return { ok: false, error: `schemaVersion: no migration from version ${version}.` };
+    try {
+      event = migrate(event);
+    } catch (error) {
+      return {
+        ok: false,
+        error: `Migration from version ${version} failed: ${error instanceof Error ? error.message : String(error)}`,
+      };
+    }
+    const next: unknown = event.schemaVersion;
+    if (next !== version + 1)
+      return {
+        ok: false,
+        error: `Migration from version ${version} did not produce version ${version + 1}.`,
+      };
+    version = next;
+  }
+  const result = ProgressEventSchema.safeParse(event);
+  if (result.success) return { ok: true, value: result.data };
+  return { ok: false, error: firstIssue(result.error, 'invalid progress event') };
+}
+
+/** An event of an export that could not be imported. */
+export interface RejectedProgressEvent {
+  /** Position in the `events` array of the document. */
+  readonly index: number;
+  /** The event id, when the raw event has a string one. */
+  readonly id?: string;
+  readonly error: string;
+}
+
+export type ParseProgressExportResult =
+  | {
+      readonly ok: true;
+      /** The document with only the accepted (and migrated) events. */
+      readonly value: ProgressExport;
+      readonly rejected: readonly RejectedProgressEvent[];
+    }
+  | { readonly ok: false; readonly error: string };
+
+/**
+ * Parses an export document (JSON text). The envelope must be valid; then every event goes
+ * through `parseProgressEvent` (migrations included). An invalid event does NOT reject the whole
+ * import: it is listed in `rejected` with its reason, and the rest are accepted.
+ */
+export function parseProgressExport(
+  json: string,
+  migrations: ProgressEventMigrations = progressEventMigrations,
+): ParseProgressExportResult {
   let raw: unknown;
   try {
     raw = JSON.parse(json);
   } catch {
     return { ok: false, error: 'The progress file is not valid JSON.' };
   }
-  const result = ProgressExportSchema.safeParse(raw);
-  if (result.success) return { ok: true, value: result.data };
-  const first = result.error.issues[0];
-  return {
-    ok: false,
-    error: `${first?.path.join('.') ?? ''}: ${first?.message ?? 'invalid progress export'}`,
-  };
+  const envelope = ProgressExportEnvelopeSchema.safeParse(raw);
+  if (!envelope.success)
+    return { ok: false, error: firstIssue(envelope.error, 'invalid progress export') };
+  const events: ProgressEvent[] = [];
+  const rejected: RejectedProgressEvent[] = [];
+  envelope.data.events.forEach((rawEvent, index) => {
+    const parsed = parseProgressEvent(rawEvent, migrations);
+    if (parsed.ok) {
+      events.push(parsed.value);
+      return;
+    }
+    const id =
+      typeof rawEvent === 'object' &&
+      rawEvent !== null &&
+      'id' in rawEvent &&
+      typeof rawEvent.id === 'string'
+        ? rawEvent.id
+        : undefined;
+    rejected.push({ index, ...(id !== undefined ? { id } : {}), error: parsed.error });
+  });
+  return { ok: true, value: { ...envelope.data, events }, rejected };
 }
 
 export interface ImportOptions {
@@ -156,6 +287,8 @@ export interface ImportOptions {
 export interface ImportSummary {
   readonly added: number;
   readonly skippedDuplicates: number;
+  /** Events of the document that were invalid and not imported (see `parseProgressExport`). */
+  readonly rejected: readonly RejectedProgressEvent[];
 }
 
 /**
@@ -169,7 +302,11 @@ export interface ProgressStore {
   all(): Promise<readonly ProgressEvent[]>;
   /** A `ProgressExport` document as JSON text. */
   export(): Promise<string>;
-  /** Imports a `ProgressExport` document. Rejects with a readable error if it is invalid. */
+  /**
+   * Imports a `ProgressExport` document with `parseProgressExport`. Rejects with a readable error
+   * only if the document itself is invalid; invalid events are skipped and listed in
+   * `ImportSummary.rejected`.
+   */
   import(json: string, options?: ImportOptions): Promise<ImportSummary>;
   /** Optional change notification for reactive hosts. Returns an unsubscribe function. */
   subscribe?(listener: (event: ProgressEvent) => void): () => void;

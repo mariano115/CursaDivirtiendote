@@ -14,6 +14,8 @@ export * from './mission.js';
 export * from './badge.js';
 export * from './manifest.js';
 export * from './receipt.js';
+export * from './reconcile.js';
 export * from './progress.js';
 export * from './validate.js';
+export * from './course-package.js';
 export { bytesToBase64Url, base64UrlToBytes, sha256Hex } from './encoding.js';

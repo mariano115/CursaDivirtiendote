@@ -319,7 +319,7 @@ export const awsSampleCourse: CourseManifest = defineCourse({
             mode: 'console',
             consoleAllowed: true,
             costRisk: 'none',
-            freeTier: {
+            costNotes: {
               services: ['AWS Budgets', 'CloudWatch alarms', 'SNS email'],
               notes: t('Monitorear con Budgets es gratis; la alarma entra en las 10 gratuitas.'),
             },
@@ -354,7 +354,7 @@ export const awsSampleCourse: CourseManifest = defineCourse({
             mode: 'cli',
             consoleAllowed: true,
             costRisk: 'none',
-            freeTier: { services: ['IAM', 'AWS Budgets'], notes: t('Solo lecturas.') },
+            costNotes: { services: ['IAM', 'AWS Budgets'], notes: t('Solo lecturas.') },
             verifierId: 'n0-boss',
           },
         },
@@ -407,7 +407,7 @@ export const awsSampleCourse: CourseManifest = defineCourse({
             mode: 'cli',
             consoleAllowed: true,
             costRisk: 'low',
-            freeTier: {
+            costNotes: {
               services: ['S3 Standard', 'CloudFront pay-as-you-go'],
               notes: t('Pocos KB y decenas de requests. Nunca un plan de tarifa plana.'),
             },

@@ -11,10 +11,16 @@ export const IdSchema = z
   .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'must be lowercase kebab-case (a-z, 0-9 and "-")');
 export type Id = z.infer<typeof IdSchema>;
 
-/** BCP 47 language tag restricted to the forms we use: `es`, `en`, `es-AR`, `es-419`. */
+/**
+ * BCP 47 language tag restricted to language, optional script and optional region:
+ * `es`, `en`, `es-AR`, `es-419`, `zh-Hant`, `zh-Hant-TW`, `sr-Latn`.
+ */
 export const LocaleSchema = z
   .string()
-  .regex(/^[a-z]{2,3}(?:-(?:[A-Z]{2}|[0-9]{3}))?$/, 'must be a locale like "es", "en" or "es-AR"');
+  .regex(
+    /^[a-z]{2,3}(?:-[A-Z][a-z]{3})?(?:-(?:[A-Z]{2}|[0-9]{3}))?$/,
+    'must be a locale like "es", "en", "es-AR" or "zh-Hant"',
+  );
 export type Locale = z.infer<typeof LocaleSchema>;
 
 /**
@@ -22,8 +28,11 @@ export type Locale = z.infer<typeof LocaleSchema>;
  * Completeness (every locale declared by the course is present) is checked by `validateCourse`,
  * because the schema alone does not know which locales the course declares.
  */
+/** A non-empty string with at least one non-whitespace character. */
+export const NonBlankStringSchema = z.string().regex(/\S/, 'must not be empty or only whitespace');
+
 export const I18nTextSchema = z
-  .record(LocaleSchema, z.string().min(1))
+  .record(LocaleSchema, NonBlankStringSchema)
   .refine((value) => Object.keys(value).length > 0, 'must contain at least one locale');
 export type I18nText = z.infer<typeof I18nTextSchema>;
 
@@ -61,12 +70,36 @@ export const PlaceholderNameSchema = z
 export type PlaceholderName = z.infer<typeof PlaceholderNameSchema>;
 
 /**
+ * Path of a file shipped by the course package, relative to the package root, with `/`
+ * separators: `content/es/n0/m01.mdx`. Absolute paths (`/x`, `C:\\x`, `C:/x`), URLs
+ * (`https://...`), backslashes and `.`/`..` segments are rejected, so content can never point
+ * outside its package.
+ */
+export const RelativePathSchema = z
+  .string()
+  .min(1)
+  .max(256)
+  .refine((path) => isSafeRelativePath(path), {
+    message: 'must be a relative path inside the package (no "..", no absolute path, no "\\")',
+  });
+export type RelativePath = z.infer<typeof RelativePathSchema>;
+
+/** True for a package-relative path without `.`/`..` segments, drive letters or URL schemes. */
+export function isSafeRelativePath(path: string): boolean {
+  if (path.startsWith('/') || path.includes('\\') || /^[A-Za-z][A-Za-z0-9+.-]*:/.test(path))
+    return false;
+  return path.split('/').every((segment) => segment !== '' && segment !== '.' && segment !== '..');
+}
+
+/**
  * Reference to long-form content shipped by the course package (MDX or Markdown), one file per
- * locale. Paths are relative to the root of the course package.
+ * locale. Paths are relative to the root of the course package (see `RelativePathSchema`).
  */
 export const ContentRefSchema = z.strictObject({
   format: z.enum(['mdx', 'md']),
-  src: I18nTextSchema,
+  src: z
+    .record(LocaleSchema, RelativePathSchema)
+    .refine((value) => Object.keys(value).length > 0, 'must contain at least one locale'),
 });
 export type ContentRef = z.infer<typeof ContentRefSchema>;
 

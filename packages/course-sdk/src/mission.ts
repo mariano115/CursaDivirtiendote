@@ -8,7 +8,12 @@ import {
   XpAmountSchema,
 } from './primitives.js';
 import { QuizDefinitionSchema, type QuizDefinition } from './quiz.js';
-import { SettingConditionsSchema, SettingsDeclarationSchema } from './settings.js';
+import {
+  matchesConditions,
+  SettingConditionsSchema,
+  SettingsDeclarationSchema,
+  type LearnerSettingValues,
+} from './settings.js';
 import { TerminalScenarioSchema } from './terminal.js';
 
 export const MissionKindSchema = z.enum(['lesson', 'quiz', 'terminal-sim', 'practice', 'boss']);
@@ -59,18 +64,33 @@ export const SelfCheckSchema = z.strictObject({
 });
 export type SelfCheck = z.infer<typeof SelfCheckSchema>;
 
-/** A hands-on task on a real platform, verified by a read-only verifier run by the learner. */
+/**
+ * What a practice consumes and why it is (or is not) free. Platform-neutral: for a cloud course it
+ * lists services and free-tier notes; for a local course it may just say "everything is local".
+ */
+export const CostNotesSchema = z.strictObject({
+  /** Services/resources consumed (free text names defined by the course). */
+  services: z.array(z.string().min(1)),
+  notes: I18nTextSchema,
+});
+export type CostNotes = z.infer<typeof CostNotesSchema>;
+
+/**
+ * A hands-on task, verified by a read-only verifier run by the learner (on a real platform or on
+ * the learner's machine).
+ *
+ * Cost rules enforced by `validateCourse`:
+ * - `costNotes` is optional only when `costRisk` is `none`.
+ * - `low` and `watch` require `costEstimate` and a verified `teardown`.
+ * - `watch` also requires `maxLifetimeMinutes`.
+ */
 export const PracticeBlockSchema = z.strictObject({
   mode: PracticeModeSchema,
   consoleAllowed: z.boolean(),
   costRisk: CostRiskSchema,
-  freeTier: z.strictObject({
-    /** Services/resources consumed (free text names defined by the course). */
-    services: z.array(z.string().min(1)),
-    notes: I18nTextSchema,
-  }),
+  costNotes: CostNotesSchema.optional(),
   costEstimate: CostEstimateSchema.optional(),
-  /** Maximum time resources may live (required in practice for `watch`, by convention). */
+  /** Maximum time resources may live. Required when `costRisk` is `watch`. */
   maxLifetimeMinutes: z.number().int().positive().optional(),
   /** Verifier with purpose `verify`. */
   verifierId: IdSchema,
@@ -83,6 +103,11 @@ export type PracticeBlock = z.infer<typeof PracticeBlockSchema>;
 /**
  * Variant of a mission for some learner situations (e.g. a kind of account): support level,
  * notes and, optionally, alternative content.
+ *
+ * Semantics: variants are evaluated in declaration order and the FIRST variant whose `when`
+ * holds for the learner settings applies (see `resolveVariant`). No matching variant means the
+ * base mission applies as is (full support). Order variants from specific to general; the
+ * validator warns about a variant that an earlier one fully shadows.
  */
 export const MissionVariantSchema = z.strictObject({
   id: IdSchema,
@@ -189,6 +214,17 @@ export function practiceOf(mission: Mission): PracticeBlock | undefined {
     return mission.challenge.practice;
   }
   return undefined;
+}
+
+/**
+ * The variant that applies to a learner: the first one, in declaration order, whose `when`
+ * conditions hold for the given (effective) settings. `undefined` = the base mission applies.
+ */
+export function resolveVariant(
+  variants: readonly MissionVariant[] | undefined,
+  settings: LearnerSettingValues,
+): MissionVariant | undefined {
+  return variants?.find((variant) => matchesConditions(variant.when, settings));
 }
 
 /** Quiz definition of a mission, if it has one (quiz missions and quiz bosses). */

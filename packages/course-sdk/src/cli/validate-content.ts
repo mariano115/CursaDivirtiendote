@@ -1,28 +1,34 @@
 /**
  * `reino-validate-content`: finds every course package of the workspace and validates it.
  *
- * A course package is a workspace package whose package.json has a `reinoCourse` field:
+ * A course package is a workspace package whose package.json has a `reinoCourse` field
+ * (see `ReinoCourseFieldSchema` and docs/adr/0007):
  *
  *   "reinoCourse": {
- *     "manifest": "./dist/manifest.js",       // module exporting `manifest` (or default)
- *     "verifiers": "./dist/verifier-specs.js" // optional: module exporting `verifierSpecs`
- *   }                                          // and, optionally, `isReadOnlyPermission`
+ *     "manifest": "./dist/manifest.js",        // exports `manifest` (or default)
+ *     "verifiers": "./dist/verifier-specs.js", // exports `verifierSpecs` and, when verifiers
+ *                                              // declare permissions, `isReadOnlyPermission`
+ *     "runtime": "./dist/runtime.js"           // a CourseRuntimeModule (`verifiers`,
+ *   }                                          // `createServices`, optional `describeSubject`)
  *
  * Modules are loaded from their built output, so run the build first (the root
- * `validate:content` script does it).
+ * `validate:content` script does it). A malformed `reinoCourse` field is an error, never a skip.
  */
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-import type { VerifierSpec } from '../verification.js';
+import { ReinoCourseFieldSchema, validateCourseRuntime } from '../course-package.js';
+import { allMissions, CourseManifestSchema } from '../manifest.js';
+import { practiceOf } from '../mission.js';
 import { validateCourse, type ValidationIssue } from '../validate.js';
+import { VerifierSpecSchema, type VerifierSpec } from '../verification.js';
 
 export interface CoursePackage {
   readonly name: string;
   readonly dir: string;
-  readonly manifestPath: string;
-  readonly verifiersPath?: string;
+  /** The raw `reinoCourse` value of package.json (validated by `validateCoursePackage`). */
+  readonly field: unknown;
 }
 
 export interface CourseReport {
@@ -49,12 +55,7 @@ export function findWorkspaceRoot(start: string): string {
   }
 }
 
-interface PackageJson {
-  name?: string;
-  reinoCourse?: { manifest?: unknown; verifiers?: unknown };
-}
-
-/** Course packages under packages/* and apps/* of the workspace. */
+/** Packages under packages/* and apps/* of the workspace that declare a `reinoCourse` field. */
 export function findCoursePackages(root: string): CoursePackage[] {
   const found: CoursePackage[] = [];
   for (const group of WORKSPACE_DIRS) {
@@ -65,17 +66,10 @@ export function findCoursePackages(root: string): CoursePackage[] {
       const dir = join(groupDir, entry.name);
       const pkgFile = join(dir, 'package.json');
       if (!existsSync(pkgFile)) continue;
-      const pkg = JSON.parse(readFileSync(pkgFile, 'utf8')) as PackageJson;
-      const course = pkg.reinoCourse;
-      if (course === undefined || typeof course.manifest !== 'string') continue;
-      found.push({
-        name: pkg.name ?? entry.name,
-        dir,
-        manifestPath: join(dir, course.manifest),
-        ...(typeof course.verifiers === 'string'
-          ? { verifiersPath: join(dir, course.verifiers) }
-          : {}),
-      });
+      const pkg: unknown = JSON.parse(readFileSync(pkgFile, 'utf8'));
+      if (typeof pkg !== 'object' || pkg === null || !('reinoCourse' in pkg)) continue;
+      const name = 'name' in pkg && typeof pkg.name === 'string' ? pkg.name : entry.name;
+      found.push({ name, dir, field: pkg.reinoCourse });
     }
   }
   return found.sort((a, b) => a.name.localeCompare(b.name));
@@ -85,27 +79,91 @@ async function importModule(path: string): Promise<Record<string, unknown>> {
   return (await import(pathToFileURL(path).href)) as Record<string, unknown>;
 }
 
-/** Loads and validates one course package. */
+function packageIssue(path: string, message: string): ValidationIssue {
+  return { rule: 'invalid-course-package', severity: 'error', path, message };
+}
+
+/** Loads and validates one course package. Never throws. */
 export async function validateCoursePackage(course: CoursePackage): Promise<CourseReport> {
+  const field = ReinoCourseFieldSchema.safeParse(course.field);
+  if (!field.success)
+    return {
+      name: course.name,
+      issues: field.error.issues.map((issue) =>
+        packageIssue(
+          ['reinoCourse', ...issue.path.map(String)].join('.'),
+          `Malformed "reinoCourse" field in package.json: ${issue.message}`,
+        ),
+      ),
+    };
+  const paths = field.data;
   try {
-    const manifestModule = await importModule(course.manifestPath);
+    const issues: ValidationIssue[] = [];
+    const manifestModule = await importModule(join(course.dir, paths.manifest));
     const manifest = manifestModule.manifest ?? manifestModule.default;
-    let verifiers: readonly VerifierSpec[] | undefined;
+
+    let specs: readonly unknown[] | undefined;
     let isReadOnlyPermission: ((permission: string) => boolean) | undefined;
-    if (course.verifiersPath !== undefined) {
-      const verifierModule = await importModule(course.verifiersPath);
-      const specs = verifierModule.verifierSpecs ?? verifierModule.verifiers;
-      if (!Array.isArray(specs))
-        throw new Error(`${course.verifiersPath} does not export a "verifierSpecs" array`);
-      verifiers = specs as VerifierSpec[];
+    if (paths.verifiers !== undefined) {
+      const verifierModule = await importModule(join(course.dir, paths.verifiers));
+      const exported = verifierModule.verifierSpecs;
+      if (Array.isArray(exported)) specs = exported as unknown[];
+      else
+        issues.push(
+          packageIssue(
+            'reinoCourse.verifiers',
+            `${paths.verifiers} must export a "verifierSpecs" array.`,
+          ),
+        );
       const predicate = verifierModule.isReadOnlyPermission;
       if (typeof predicate === 'function')
-        isReadOnlyPermission = predicate as (permission: string) => boolean;
+        isReadOnlyPermission = (permission) =>
+          (predicate as (p: string) => unknown)(permission) === true;
+      else if (predicate !== undefined)
+        issues.push(
+          packageIssue(
+            'reinoCourse.verifiers',
+            `"isReadOnlyPermission" exported by ${paths.verifiers} must be a function.`,
+          ),
+        );
     }
-    const issues = validateCourse(manifest, {
-      ...(verifiers !== undefined ? { verifiers } : {}),
-      ...(isReadOnlyPermission !== undefined ? { isReadOnlyPermission } : {}),
-    });
+
+    const parsedManifest = CourseManifestSchema.safeParse(manifest);
+    const hasPractices =
+      parsedManifest.success &&
+      allMissions(parsedManifest.data).some((mission) => practiceOf(mission) !== undefined);
+    if (hasPractices && paths.verifiers === undefined)
+      issues.push(
+        packageIssue(
+          'reinoCourse.verifiers',
+          'The course has verified practices: declare "verifiers" (browser-safe verifier specs).',
+        ),
+      );
+    if ((hasPractices || (specs?.length ?? 0) > 0) && paths.runtime === undefined)
+      issues.push(
+        packageIssue(
+          'reinoCourse.runtime',
+          'The course has verifiers: declare "runtime" (the module the CLI loads to run them).',
+        ),
+      );
+    if (paths.runtime !== undefined) {
+      const runtimeModule = await importModule(join(course.dir, paths.runtime));
+      const validSpecs: VerifierSpec[] = (specs ?? []).flatMap((spec) => {
+        if (typeof spec !== 'object' || spec === null) return [];
+        const data = Object.fromEntries(Object.entries(spec).filter(([key]) => key !== 'run'));
+        const parsed = VerifierSpecSchema.safeParse(data);
+        return parsed.success ? [parsed.data] : [];
+      });
+      issues.push(...validateCourseRuntime(runtimeModule, validSpecs));
+    }
+
+    issues.push(
+      ...validateCourse(manifest, {
+        ...(specs !== undefined ? { verifiers: specs } : {}),
+        ...(isReadOnlyPermission !== undefined ? { isReadOnlyPermission } : {}),
+        requireReadOnlyPredicate: true,
+      }),
+    );
     return { name: course.name, issues };
   } catch (error) {
     return {
