@@ -60,7 +60,7 @@ export const manifest = defineCourse({
             mode: 'cli',
             consoleAllowed: false,
             costRisk: 'none',
-            freeTier: { services: ['git'], notes: { es: 'Todo es local.' } },
+            costNotes: { services: ['git'], notes: { es: 'Todo es local.' } },
             verifierId: 'g0-m02',
           },
         },

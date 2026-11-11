@@ -28,8 +28,12 @@ export type CheckSeverity = z.infer<typeof CheckSeveritySchema>;
 export const CheckStatusSchema = z.enum(['passed', 'failed', 'skipped']);
 export type CheckStatus = z.infer<typeof CheckStatusSchema>;
 
+/**
+ * Why a check was skipped. Only `not-applicable` lets a `required` check be skipped without
+ * blocking the mission (see `evaluateChecks`).
+ */
 export const SkipReasonSchema = z.enum([
-  /** The check does not apply to the learner settings (`appliesWhen`). */
+  /** The check does not apply to the learner settings (`appliesWhen`). Does not block. */
   'not-applicable',
   /** Network check while the learner disabled network checks. */
   'network-disabled',
@@ -58,7 +62,10 @@ const checkBase = {
   severity: CheckSeveritySchema,
   /** The check only applies when these conditions hold; otherwise it is `skipped`. */
   appliesWhen: SettingConditionsSchema.optional(),
-  /** When these conditions hold, a `required` check is downgraded to `optional`. */
+  /**
+   * When these conditions hold, a `required` check is downgraded to `optional`. Only allowed on
+   * `required` checks (rule `optional-when-not-required`).
+   */
   optionalWhen: SettingConditionsSchema.optional(),
   /** Read permissions this specific check uses (subset of the verifier's `requiredPermissions`). */
   permissions: z.array(z.string().min(1)).optional(),
@@ -71,8 +78,35 @@ export const ApiCheckSchema = z.strictObject({ ...checkBase, source: z.literal('
 export const LocalCheckSchema = z.strictObject({ ...checkBase, source: z.literal('local') });
 
 /**
+ * What an anonymous HTTP response must look like. ALL listed expectations must hold:
+ * - `status`: the response status code is one of these.
+ * - `headers`: each listed header is present (name compared case-insensitively) and, when
+ *   `includes` is given, its value contains that text (case-sensitive substring).
+ * - `bodyIncludes`: the response body, decoded as UTF-8 text, contains this text
+ *   (case-sensitive substring; no regular expressions, no JSON paths).
+ *
+ * Enforced by the CLI (with `matchesNetworkExpectation`), NOT by the course verifier: the CLI
+ * performs the GET and decides `passed`/`failed`, so a verifier cannot weaken the expectation.
+ */
+export const NetworkExpectationSchema = z.strictObject({
+  status: z.array(z.number().int().min(100).max(599)).min(1),
+  headers: z
+    .array(
+      z.strictObject({
+        name: z.string().regex(/^[A-Za-z0-9!#$%&'*+.^_`|~-]+$/, 'must be an HTTP header name'),
+        includes: z.string().min(1).optional(),
+      }),
+    )
+    .min(1)
+    .optional(),
+  bodyIncludes: z.string().min(1).optional(),
+});
+export type NetworkExpectation = z.infer<typeof NetworkExpectationSchema>;
+
+/**
  * An anonymous HTTP check: an unauthenticated GET, never signed with the learner's credentials.
- * Learners can disable network checks; they are then `skipped` with reason `network-disabled`.
+ * Learners can disable network checks; they are then `skipped` with reason `network-disabled`
+ * (which blocks a required check: see `evaluateChecks`).
  */
 export const NetworkCheckSchema = z.strictObject({
   ...checkBase,
@@ -81,10 +115,7 @@ export const NetworkCheckSchema = z.strictObject({
     method: z.literal('GET'),
     /** Human description of the target URL (it is usually only known at run time). */
     target: I18nTextSchema,
-    expect: z.strictObject({
-      status: z.array(z.number().int().min(100).max(599)).min(1),
-      bodyIncludes: z.string().min(1).optional(),
-    }),
+    expect: NetworkExpectationSchema,
   }),
 });
 
@@ -129,11 +160,36 @@ export const CheckResultSchema = z.strictObject({
 });
 export type CheckResult = z.infer<typeof CheckResultSchema>;
 
-/** Response of an anonymous HTTP GET. */
+/** Response of an anonymous HTTP GET. Header names are lowercase. */
 export interface HttpResponse {
   readonly status: number;
   readonly body: string;
   readonly headers: Readonly<Record<string, string>>;
+}
+
+/**
+ * Whether a response meets a `NetworkExpectation` (pure; used by the CLI to decide the status of
+ * a network check). Returns the unmet expectations, empty when the response passes.
+ */
+export function matchesNetworkExpectation(
+  expectation: NetworkExpectation,
+  response: HttpResponse,
+): string[] {
+  const unmet: string[] = [];
+  if (!expectation.status.includes(response.status))
+    unmet.push(`status ${response.status} is not one of ${expectation.status.join(', ')}`);
+  const headers = new Map(
+    Object.entries(response.headers).map(([name, value]) => [name.toLowerCase(), value]),
+  );
+  for (const header of expectation.headers ?? []) {
+    const value = headers.get(header.name.toLowerCase());
+    if (value === undefined) unmet.push(`header "${header.name}" is missing`);
+    else if (header.includes !== undefined && !value.includes(header.includes))
+      unmet.push(`header "${header.name}" does not contain "${header.includes}"`);
+  }
+  if (expectation.bodyIncludes !== undefined && !response.body.includes(expectation.bodyIncludes))
+    unmet.push(`body does not contain "${expectation.bodyIncludes}"`);
+  return unmet;
 }
 
 /** Network access offered to verifiers. Implemented by the CLI; never carries credentials. */
@@ -209,27 +265,74 @@ export interface CheckOutcomeInput {
   readonly id: string;
   readonly status: CheckStatus;
   readonly severity: CheckSeverity;
+  readonly skipReason?: SkipReason | undefined;
 }
 
 export interface CheckOutcome {
-  /** True when no required check failed and at least one check passed. */
+  /**
+   * True when no required check failed, no required check was skipped for a reason other than
+   * `not-applicable`, and at least one check passed.
+   */
   readonly passed: boolean;
   readonly failedRequired: readonly string[];
+  /** Required checks skipped for a blocking reason (anything but `not-applicable`). */
+  readonly blockedRequired: readonly string[];
   readonly passedIds: readonly string[];
   readonly skippedIds: readonly string[];
 }
 
-/** Pure evaluation of a set of check results. */
+/**
+ * Pure evaluation of a set of check results (docs/adr/0006):
+ * - a `required` check that `failed` blocks;
+ * - a `required` check that was `skipped` blocks, UNLESS its `skipReason` is `not-applicable`
+ *   (so `network-disabled`, `access-denied`, `unavailable`, `precondition-failed` and a missing
+ *   reason all block: the mission was not proven);
+ * - at least one check must have passed.
+ * `optional` and `informational` checks never block.
+ */
 export function evaluateChecks(results: readonly CheckOutcomeInput[]): CheckOutcome {
-  const failedRequired = results
-    .filter((r) => r.status === 'failed' && r.severity === 'required')
+  const required = results.filter((r) => r.severity === 'required');
+  const failedRequired = required.filter((r) => r.status === 'failed').map((r) => r.id);
+  const blockedRequired = required
+    .filter((r) => r.status === 'skipped' && r.skipReason !== 'not-applicable')
     .map((r) => r.id);
   const passedIds = results.filter((r) => r.status === 'passed').map((r) => r.id);
   const skippedIds = results.filter((r) => r.status === 'skipped').map((r) => r.id);
   return {
-    passed: failedRequired.length === 0 && passedIds.length > 0,
+    passed: failedRequired.length === 0 && blockedRequired.length === 0 && passedIds.length > 0,
     failedRequired,
+    blockedRequired,
     passedIds,
     skippedIds,
   };
+}
+
+// --- Course runtime module (docs/adr/0007) ---------------------------------------------------
+
+/** What the CLI passes to `createServices`. */
+export interface CreateServicesInput {
+  /** Effective learner settings (from `--setting` flags plus course defaults). */
+  readonly settings: LearnerSettingValues;
+  /**
+   * Platform options the CLI collected for the course (e.g. `{ profile: 'aws-quest' }`).
+   * Their meaning belongs to the course; the SDK does not interpret them.
+   */
+  readonly options: Readonly<Record<string, string>>;
+  readonly signal?: AbortSignal;
+}
+
+/**
+ * Shape of the module a course points to with `reinoCourse.runtime` (Node only; it may import a
+ * platform SDK). Only the CLI loads it, through its course registry; the web never does.
+ *
+ * - `verifiers`: every executable verifier of the course; their specs must equal the browser-safe
+ *   `verifierSpecs` (checked by `reino-validate-content`).
+ * - `createServices`: builds the read-only clients that verifiers receive as `ctx.services`.
+ * - `describeSubject` (optional): the "verified subject" (e.g. an account id). The CLI hashes it
+ *   into the receipt `subjectHash`; courses without such a subject omit it.
+ */
+export interface CourseRuntimeModule<TServices = unknown> {
+  readonly verifiers: readonly Verifier<TServices>[];
+  createServices(input: CreateServicesInput): TServices | Promise<TServices>;
+  describeSubject?(services: TServices): Promise<string | undefined>;
 }

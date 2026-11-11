@@ -43,7 +43,7 @@ export function base64UrlToBytes(input: string): Uint8Array {
   return Uint8Array.from(out);
 }
 
-export function utf8Encode(text: string): Uint8Array {
+export function utf8Encode(text: string): Uint8Array<ArrayBuffer> {
   return new TextEncoder().encode(text);
 }
 

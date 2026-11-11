@@ -1,6 +1,6 @@
 # 0004. Contrato de curso y ajustes del alumno
 
-- **Estado:** Propuesto (se aprueba en el CHECKPOINT 1)
+- **Estado:** Propuesto (se aprueba en el CHECKPOINT 1); modificado por [0006](0006-recibo-v2-y-conciliacion.md) (`freeTier` → `costNotes`, eventos) y [0007](0007-carga-de-cursos-en-la-cli.md) (entrada `runtime`)
 - **Fecha:** 2026-11-10
 - **Tarea:** F1-04
 

@@ -19,6 +19,11 @@ import {
   isReadOnlyAwsPermission,
 } from './fixtures/aws-sample.js';
 import { demoCourse } from './fixtures/demo-course.js';
+import {
+  localToolCourse,
+  localToolRuntime,
+  localToolVerifiers,
+} from './fixtures/local-tool-course.js';
 
 function mission(course: CourseManifest, id: string): Mission {
   const found = allMissions(course).find((m) => m.id === id);
@@ -52,6 +57,19 @@ describe('validateCourse: valid courses', () => {
 
   it('accepts the non-AWS demo course (two locales, no verifiers needed)', () => {
     expect(validateCourse(demoCourse, { verifiers: [] })).toEqual([]);
+  });
+
+  it('accepts a course without account nor cloud (local practice, zh-Hant, no boss in l0)', () => {
+    expect(
+      validateCourse(localToolCourse, {
+        verifiers: localToolVerifiers,
+        requireReadOnlyPredicate: true,
+      }),
+    ).toEqual([]);
+  });
+
+  it('accepts executable verifiers (the run function is ignored)', () => {
+    expect(validateCourse(localToolCourse, { verifiers: localToolRuntime.verifiers })).toEqual([]);
   });
 
   it('warns (but does not fail) when no verifier list is provided', () => {
@@ -186,8 +204,10 @@ describe('validateCourse: one rule per invalid fixture', () => {
     expect(find(issues, 'teardown-required')[0]?.path).toBe(
       'levels[1].boss.challenge.practice.teardown',
     );
-    // ...and a badge that needs that teardown now points nowhere
-    expect(validationErrors(issues).map((i) => i.rule)).toContain('teardown-required');
+    // ...and the badge that needs every teardown of n1 ("austero-n1") can no longer be earned.
+    expect(find(issues, 'unreachable-badge')).toEqual([
+      expect.objectContaining({ severity: 'warning', path: 'badges[4].condition' }),
+    ]);
   });
 
   it('missing-translation: every I18nText needs every declared locale', () => {

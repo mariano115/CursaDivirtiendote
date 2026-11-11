@@ -10,6 +10,10 @@ const AnswerFeedbackSchema = z.strictObject({
 
 const questionBase = {
   id: IdSchema,
+  /**
+   * Statement of the question. Markdown, including fenced code blocks (```` ```bash ````), so a
+   * question can show a command, a policy or a log excerpt. Hosts render it as Markdown.
+   */
   prompt: I18nTextSchema,
   /** Shown after answering, whatever the result. */
   explanation: I18nTextSchema.optional(),
@@ -56,8 +60,9 @@ export const FillCommandQuestionSchema = z.strictObject({
     .array(
       z.strictObject({
         id: IdSchema,
-        /** Accepted answers, compared after trimming. */
+        /** Accepted answers, compared after trimming the learner input and collapsing spaces. */
         accepted: z.array(z.string().min(1)).min(1),
+        /** Whether letter case matters. Default `true` (commands and flags are case-sensitive). */
         caseSensitive: z.boolean().optional(),
       }),
     )
