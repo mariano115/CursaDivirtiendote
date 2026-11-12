@@ -1,0 +1,133 @@
+# La Corona y sus Llaves
+
+En todo reino hay una corona que abre cualquier puerta. Quien la tiene puede vaciar el tesoro, cambiar las cerraduras y hasta cerrar el reino. Por eso el rey no la usa para ir al mercado: la guarda bajo siete llaves y sale con un sello de menor rango. En AWS la corona se llama **usuario root**.
+
+<When setting="account-kind" in={['C-free', 'C-paid']}>
+
+<Callout kind="note" title="Tu cuenta es de la nueva experiencia (C)">
+
+En tu cuenta **no hay usuario root**: la cuenta pertenece a tu AWS Builder ID y entrás con Google, GitHub o Apple. Leé la lección igual, porque el examen pregunta por el root, y prestá atención a la sección de identidad diaria para cuentas C. <Source href="https://docs.aws.amazon.com/accounts/latest/reference/sign-up-for-aws.html" label="Compare sign-up options" />
+
+</Callout>
+
+</When>
+
+## El usuario root
+
+Cuando creás una cuenta con el alta clásica, empezás con una única identidad con **acceso completo a todos los servicios y recursos de la cuenta**: el usuario root. Sus credenciales son el email y la contraseña con los que te registraste. <Source href="https://docs.aws.amazon.com/IAM/latest/UserGuide/id_root-user.html" label="IAM User Guide: AWS account root user" />
+
+Hay tareas que **solo** puede hacer el root. En una cuenta independiente (fuera de AWS Organizations), por ejemplo:
+
+- cambiar el email, la contraseña y las access keys del root, y cerrar o reabrir la cuenta;
+- activar el acceso de usuarios y roles IAM a la consola de Billing and Cost Management (lo vas a hacer en `n0-m07`);
+- restaurar los permisos si el único administrador IAM se los quitó por error;
+- editar o borrar una política de bucket de S3 que deniega el acceso a todos los principales.
+
+<Source href="https://docs.aws.amazon.com/IAM/latest/UserGuide/id_root-user.html#root-user-tasks" label="Tasks that require root user credentials" />
+
+Para todo lo demás, AWS recomienda con fuerza **no usar el root en el trabajo diario**: creás una identidad administrativa y guardás el root para esas pocas tareas. <Source href="https://docs.aws.amazon.com/IAM/latest/UserGuide/root-user-best-practices.html" label="Root user best practices" />
+
+## MFA: el segundo cerrojo
+
+La autenticación multifactor (MFA) pide, además de la contraseña, algo que tenés: un dispositivo. Si alguien roba tu contraseña con un sitio falso o la encuentra en una filtración, sin el segundo factor no entra.
+
+AWS admite tres tipos de MFA para el root y para los usuarios IAM:
+
+| Tipo                                         | Cómo funciona                                                                 | Resistente a phishing |
+| -------------------------------------------- | ----------------------------------------------------------------------------- | --------------------- |
+| Passkeys y llaves de seguridad (FIDO)        | Criptografía de clave pública: una llave física o una passkey sincronizada    | Sí                    |
+| App autenticadora virtual (TOTP)             | Una app del teléfono genera un código de seis dígitos cada 30 segundos        | No                    |
+| Token físico TOTP                            | Un dispositivo genera el código; solo sirven los que vende AWS               | No                    |
+
+<Source href="https://docs.aws.amazon.com/IAM/latest/UserGuide/id_credentials_mfa.html" label="AWS Multi-factor authentication in IAM" />
+
+- AWS recomienda passkeys o llaves de seguridad siempre que puedas, y una app TOTP mientras tanto.
+- Podés registrar **hasta ocho dispositivos MFA** por root o por usuario IAM. Registrar dos es la mejor defensa contra perder el teléfono.
+- **AWS exige MFA para el root** en todos los tipos de cuenta: si no lo registraste al crear la cuenta, te lo pide al iniciar sesión, con un plazo de 14 días desde el primer intento. <Source href="https://docs.aws.amazon.com/IAM/latest/UserGuide/root-user-best-practices.html#ru-bp-mfa" label="Secure your root user sign-in with MFA" />
+- AWS ya no permite activar MFA por SMS.
+
+## Access keys: las llaves que se copian
+
+Una **access key** es un par `AccessKeyId` + `SecretAccessKey` que firma llamadas a la API desde la CLI o un SDK. La de un usuario IAM es una **credencial de larga duración**: no vence hasta que alguien la desactiva o la borra.
+
+Ese es el problema. Una llave que no vence se copia sin que nadie lo note:
+
+- queda en un `.env` que alguien commitea "solo un momento";
+- viaja dentro de una imagen de Docker publicada en un registro;
+- aparece en un log, en una captura de pantalla o en un ticket de soporte.
+
+Por eso la recomendación es tajante para el root: **nunca le crees access keys**, porque tendrían acceso total, incluida la facturación. Y para las personas, en general, credenciales **temporales** en lugar de llaves de larga duración. <Source href="https://docs.aws.amazon.com/IAM/latest/UserGuide/root-user-best-practices.html#ru-bp-access" label="Don't create access keys for the root user" />
+
+<HorrorStory title="Uber y las llaves publicadas en GitHub" source="https://www.ftc.gov/system/files/documents/cases/1523054_uber_technologies_revised_analysis.pdf" sourceLabel="FTC: Analysis of Proposed Consent Order, Uber Technologies (abril de 2018)">
+
+Según la denuncia que resume la Comisión Federal de Comercio de EE. UU. (FTC), intrusos entraron **varias veces** al almacenamiento de Uber en Amazon S3 **usando access keys que ingenieros de Uber habían publicado en GitHub**.
+
+- En mayo de 2014, una key publicada daba privilegios administrativos completos sobre todos los datos de ese almacenamiento. Uber no detectó el acceso hasta septiembre.
+- En 2016, los intrusos entraron a repositorios privados de GitHub con contraseñas filtradas en otras brechas, encontraron otra access key de AWS y descargaron archivos con datos de millones de usuarios y conductores.
+- Hasta al menos noviembre de 2016, Uber no exigía MFA para el acceso programático a ese almacenamiento.
+
+Moraleja: una llave de larga duración vale lo mismo en tu repositorio que en el bolsillo de un desconocido.
+
+</HorrorStory>
+
+## Tu identidad de trabajo diario
+
+<When setting="account-kind" notIn={['C-free', 'C-paid']}>
+
+**Cuentas A y B.** Tu identidad diaria va a ser un **usuario IAM administrador**, con acceso a la consola y MFA. En la terminal no le vas a crear access keys: vas a usar **`aws login`**, que toma tu sesión de la consola y genera credenciales temporales.
+
+</When>
+
+<When setting="account-kind" in={['C-free', 'C-paid']}>
+
+**Cuentas C.** Tu identidad diaria es tu AWS Builder ID. En la nueva experiencia los usuarios y roles IAM solo sirven para acceso programático, no para la consola. El curso usa IAM solo para el verificador de solo lectura. <Source href="https://docs.aws.amazon.com/IAM/latest/UserGuide/id_users_create.html" label="Create an IAM user: nota sobre la nueva experiencia" />
+
+</When>
+
+`aws login` existe desde la AWS CLI **2.32.0**. Abre el navegador, elegís tu sesión de la consola y la CLI guarda credenciales temporales en `~/.aws/login/cache`. Esas credenciales duran 15 minutos y la CLI y los SDK las renuevan solos hasta 12 horas; después, volvés a ejecutar `aws login`. En tu archivo de configuración no queda ninguna clave secreta, solo una referencia a la sesión: <Source href="https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-sign-in.html" label="AWS CLI: login con credenciales de la consola" />
+
+```ini
+[profile reino]
+login_session = arn:aws:iam::123456789012:user/reino-admin
+region = {{REGION}}
+```
+
+Un usuario IAM necesita la política administrada `SignInLocalDevelopmentAccess` (o una más amplia, como `AdministratorAccess`) para usar `aws login`. Si tu MFA es una passkey o una llave de seguridad, también funciona: la CLI no puede pasarle ese MFA a STS, pero `aws login` lo resuelve en el navegador. <Source href="https://docs.aws.amazon.com/IAM/latest/UserGuide/id_credentials_mfa.html#id_credentials_mfa-recommendations" label="Notas sobre passkeys y aws login" />
+
+```mermaid
+sequenceDiagram
+  participant Vos
+  participant CLI as AWS CLI
+  participant Nav as Navegador
+  participant AWS as AWS Sign-In
+  Vos->>CLI: aws login --profile reino
+  CLI->>Nav: abre la página de autorización
+  Nav->>AWS: elegís tu sesión de la consola (con MFA)
+  AWS-->>CLI: credenciales temporales
+  CLI->>CLI: guarda login_session y la caché local
+  Vos->>CLI: aws sts get-caller-identity --profile reino
+```
+
+## El espejo: `sts get-caller-identity`
+
+Antes de crear o borrar algo, preguntale a AWS quién sos. `GetCallerIdentity` **no requiere ningún permiso**: aunque una política lo deniegue explícitamente, responde igual. <Source href="https://docs.aws.amazon.com/STS/latest/APIReference/API_GetCallerIdentity.html" label="API Reference: GetCallerIdentity" />
+
+```bash
+aws sts get-caller-identity --profile reino
+```
+
+```json
+{
+  "UserId": "AIDACKCEVSQ6C2EXAMPLE",
+  "Account": "123456789012",
+  "Arn": "arn:aws:iam::123456789012:user/reino-admin"
+}
+```
+
+Leé siempre el `Arn`. Si termina en `:root`, estás usando la corona: cerrá esa sesión y volvé a tu identidad diaria.
+
+<ExamTip title="Root, MFA y credenciales en CLF-C02 y DVA-C02">
+
+Los dos exámenes preguntan qué tareas **solo** puede hacer el root y repiten la recomendación: MFA en el root y **ninguna** access key para el root. En Developer Associate (DVA-C02) aparece además la **cadena de credenciales** del SDK: variables de entorno, perfil compartido, rol asumido. La vas a ver en `n0-m05`.
+
+</ExamTip>

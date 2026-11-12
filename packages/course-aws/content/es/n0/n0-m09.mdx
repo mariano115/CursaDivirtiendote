@@ -1,0 +1,117 @@
+# El Tesoro Vigilado
+
+Un tesoro sin vigía no se vacía de golpe: se vacía de a una moneda, de noche, mientras todos duermen. Las facturas sorpresa de AWS casi nunca vienen de un recurso caro que alguien creó a propósito, sino de uno barato que nadie apagó. Esta lección te enseña a encender las atalayas **antes** de crear el primer recurso con costo.
+
+## AWS Budgets: el vigía que avisa
+
+AWS Budgets compara tu gasto con un monto que definís y te avisa cuando lo superás o cuando el pronóstico dice que lo vas a superar.
+
+- **Monitorear y recibir notificaciones es gratis.** Lo que se cobra son los presupuestos con *budget actions* a partir del tercero (USD 0,10 por día cada uno) y los *Budget Reports* (USD 0,01 por reporte). El curso no usa ninguna de las dos. <Source href="https://aws.amazon.com/aws-cost-management/aws-budgets/pricing/" label="AWS Budgets pricing" />
+- El tipo que vas a usar es un **presupuesto de costo** (`COST`), con período **mensual** y monto fijo.
+- Cada alerta tiene un **umbral** (porcentaje o monto) y un **tipo**: `ACTUAL` (lo que ya gastaste) o `FORECASTED` (lo que AWS proyecta para fin de mes).
+- Las alertas llegan por **email** (hasta 10 destinatarios por notificación) o por un topic de SNS. **Cada email nuevo tiene que verificarse**: AWS Budgets te manda un correo desde una dirección `@aws.com`, abrís el link e iniciás sesión en tu cuenta. Hasta entonces el destinatario figura como `Pending` y no recibe avisos. El link vence a las 12 horas. <Source href="https://docs.aws.amazon.com/cost-management/latest/userguide/budgets-email-recipients.html" label="Adding email recipients to a budget notification" />
+- **No es en tiempo real.** La información de Budgets se actualiza hasta tres veces por día, típicamente cada 8 a 12 horas, y hay un retraso entre el uso y su facturación: podés pasarte del umbral antes de que llegue el aviso. **Un presupuesto no apaga nada.** <Source href="https://docs.aws.amazon.com/cost-management/latest/userguide/budgets-managing-costs.html" label="Managing your costs with AWS Budgets" />
+
+## La trampa de los créditos
+
+Este es el error más caro del nivel, justamente porque no cuesta nada... hasta que cuesta.
+
+En la API de Budgets, `CostTypes.IncludeCredit` vale **`true` por defecto**: el presupuesto **descuenta los créditos** del costo. <Source href="https://docs.aws.amazon.com/aws-cost-management/latest/APIReference/API_budgets_CostTypes.html" label="API Reference: CostTypes" /> En una cuenta nueva, cubierta por USD 100 o 200 de créditos, eso significa:
+
+| Gastaste en el mes | Costo según un presupuesto que descuenta créditos | ¿Avisa un presupuesto de USD 5? |
+| ------------------ | -------------------------------------------------- | ------------------------------- |
+| USD 3 en créditos  | USD 0                                              | No                              |
+| USD 40 en créditos | USD 0                                              | No                              |
+
+En el Free plan, los créditos son **todo tu margen**: cuando se agotan, la cuenta se cierra. Un vigía que no los cuenta es un vigía ciego. Por eso el curso pide un presupuesto de **consumo bruto**, que **excluye los créditos** (`IncludeCredit = false`): avisa en cuanto gastás USD 1 de créditos o de dinero, que para tu propósito es lo mismo.
+
+<Callout kind="note" title="CostTypes está deprecado en la API">
+
+La referencia de la API marca `CostTypes` como deprecado y recomienda `FilterExpression` con `Metrics`, aunque los sigue aceptando y su propio ejemplo de `create-budget` usa `CostTypes`. El curso crea el presupuesto con `CostTypes` porque es la forma explícita y documentada de decir "sin créditos", y el verificador acepta también un filtro que excluya el tipo de cargo `Credit`. <Source href="https://docs.aws.amazon.com/aws-cost-management/latest/APIReference/API_budgets_Budget.html" label="API Reference: Budget" />
+
+</Callout>
+
+La regla del curso, para todos los tipos de cuenta: presupuesto `aq-guardia`, de costo, mensual, **USD 5**, sin créditos, con alertas `ACTUAL` al **20 %** (USD 1) y al **80 %** (USD 4).
+
+## La alarma de facturación de CloudWatch
+
+Es el vigía clásico, independiente de Budgets:
+
+- Usa la métrica **`EstimatedCharges`** del namespace `AWS/Billing`, que AWS calcula varias veces por día y que representa el cargo estimado de **todas** las regiones.
+- Esa métrica **solo existe en `us-east-1`**. La alarma va ahí, aunque tu región sea `{{REGION}}`.
+- Antes hay que activar **Receive CloudWatch Billing Alerts** en las preferencias de facturación. **No se puede desactivar después** (sí podés borrar las alarmas) y la métrica tarda unos 15 minutos en estar disponible.
+- La alarma compara el cargo **actual**, no una proyección. Si la creás cuando ya superaste el umbral, pasa a `ALARM` de inmediato.
+
+<Source href="https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/monitor_estimated_charges_with_cloudwatch.html" label="Create a billing alarm to monitor your estimated AWS charges" />
+
+<Callout kind="cost" title="Lo que cuesta la alarma">
+
+Una alarma de resolución estándar entra en las **10 alarmas gratis** de CloudWatch, siempre que no tengas otras diez. La notificación por email de SNS entra en su capa gratuita: 1.000 entregas de email por mes, según la oferta publicada en la página del Free Tier (la página de precios de SNS no muestra la cifra). **Nunca uses SMS**: se cobra por país. <Source href="https://aws.amazon.com/cloudwatch/pricing/" label="Amazon CloudWatch pricing" /> <Source href="https://aws.amazon.com/free/legacy/" label="AWS Free Tier (ofertas legadas)" /> <Source href="https://aws.amazon.com/sns/pricing/" label="Amazon SNS pricing" />
+
+</Callout>
+
+```mermaid
+flowchart LR
+  uso([Uso de recursos]) --> fact[Facturación de AWS]
+  fact -->|hasta 3 veces por día| bud[Budgets: aq-guardia, consumo bruto]
+  fact -->|varias veces por día| cw[CloudWatch us-east-1: EstimatedCharges]
+  bud -->|ACTUAL mayor a 20 % y 80 %| mail1[Email verificado]
+  cw -->|mayor a USD 5| sns[SNS aq-billing] --> mail2[Email confirmado]
+```
+
+## Qué vigilar según tu cuenta
+
+<When setting="account-kind" in={['A', 'B-paid']}>
+
+**Tu cuenta puede facturar (A o B-paid).** Presupuesto **y** alarma de facturación son obligatorios en `n0-m10`. Son dos vigías independientes: si uno falla, avisa el otro.
+
+</When>
+
+<When setting="account-kind" in={['B-free']}>
+
+**Tu cuenta está en Free plan (B-free).** No hay factura posible, pero sí créditos que se agotan. El presupuesto de consumo bruto es tu vigía principal; la alarma de facturación es opcional y didáctica. Además, AWS te manda correos automáticos cuando te queda el 50 %, el 25 % y el 10 % de los créditos, y a 15, 7 y 2 días del fin del plan. El widget de la página de inicio de Billing and Cost Management muestra el saldo. <Source href="https://aws.amazon.com/blogs/aws/aws-free-tier-update-new-customers-can-get-started-and-explore-aws-with-up-to-200-in-credits" label="AWS News Blog (15/07/2025)" />
+
+</When>
+
+<When setting="account-kind" in={['C-free', 'C-paid']}>
+
+**Tu cuenta es de la nueva experiencia (C).** Budgets está disponible. La alarma clásica de facturación **probablemente no se pueda crear**: la SCP de los projects solo permite lecturas de CloudWatch en `us-east-1` y no incluye SNS. Es una inferencia de la SCP publicada, a validar en una cuenta real, así que el curso la omite. <Source href="https://docs.aws.amazon.com/accounts/latest/reference/scps-and-rcps-for-projects.html" label="SCPs de los projects" />
+
+</When>
+
+<When setting="account-kind" in={['B-free', 'B-paid', 'C-free', 'C-paid']}>
+
+<Callout kind="tip" title="USD 20 de crédito por vigilar">
+
+Crear un presupuesto en AWS Budgets es una de las actividades que dan **USD 20 de crédito** en las cuentas creadas desde el 15/07/2025. Lo vas a hacer en `n0-m10`.
+
+</Callout>
+
+</When>
+
+## Spend limits (solo C-paid)
+
+En el Paid plan de la nueva experiencia existe un freno de verdad: el **spend limit** del project. El mínimo es **USD 20 por mes**; al alcanzarlo, AWS **pausa el project** en lugar de seguir acumulando cargos, y avisa al 50 %, 75 % y 90 %. No hay una API de lectura documentada para comprobarlo, así que en `n0-m10` se autodeclara. <Source href="https://docs.aws.amazon.com/accounts/latest/reference/sign-up-for-aws.html" label="Compare sign-up options" />
+
+## Si llega una alerta
+
+1. **Diagnosticá en la consola**: abrí **Cost Explorer** y agrupá por servicio y por región. Usá la consola: la API de Cost Explorer cuesta USD 0,01 por request. <Source href="https://aws.amazon.com/aws-cost-management/aws-cost-explorer/pricing/" label="AWS Cost Explorer pricing" />
+2. **Cortá la fuente**: buscá recursos huérfanos en esa región: instancias EC2, volúmenes EBS y snapshots, direcciones IP públicas, buckets con objetos, bases de RDS, log groups sin retención.
+3. **Confirmá** al día siguiente que el gasto diario dejó de crecer.
+4. **Escalá** si ves un cargo que no reconocés: abrí un caso de facturación en AWS Support.
+
+<HorrorStory title="El bucket que facturó USD 1.300 en un día" source="https://www.theregister.com/2024/05/01/aws_s3_bucket_abuse/" sourceLabel="The Register, 01/05/2024">
+
+En 2024, un desarrollador creó un único bucket de S3 para una prueba de concepto. El nombre coincidía con un valor por defecto de una herramienta de backup *open source*, así que instalaciones ajenas empezaron a mandarle requests. En un solo día recibió casi **100 millones de PUT no autorizados**, que generaron **más de USD 1.300** en cargos, y lo notó dos días después.
+
+AWS reconoció que los clientes no deberían pagar requests que no iniciaron y, desde 2024, **S3 no le cobra al dueño del bucket los requests que terminan en HTTP 403** cuando vienen de fuera de su cuenta u organización. <Source href="https://aws.amazon.com/about-aws/whats-new/2024/08/amazon-s3-no-charges-several-http-error-codes" label="AWS What's New (19/08/2024)" />
+
+La moraleja sigue vigente: **una factura puede aparecer en horas**. El presupuesto y la alarma tienen que existir antes de crear nada.
+
+</HorrorStory>
+
+<ExamTip title="Budgets, Cost Explorer y alarmas en CLF-C02">
+
+Cloud Practitioner compara las tres herramientas. **AWS Budgets** avisa de forma proactiva cuando el costo real o pronosticado supera un umbral. **Cost Explorer** sirve para analizar el gasto histórico y sus tendencias. La **alarma de facturación de CloudWatch** avisa cuando el cargo estimado supera un monto, y vive en `us-east-1`.
+
+</ExamTip>

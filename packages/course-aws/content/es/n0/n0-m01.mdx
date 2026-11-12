@@ -1,0 +1,112 @@
+# El Censo del Reino
+
+Antes de levantar una sola piedra de muralla, el Tesorero del reino hace el censo: quién sos, desde cuándo vivís acá y qué te puede costar cada paso. En AWS ese censo existe de verdad. Según **cuándo** y **cómo** creaste tu cuenta, la misma práctica puede ser gratis, consumir créditos o cobrarse en tu tarjeta. Por eso esta es la primera lección del curso.
+
+## Tres linajes de cuenta
+
+Hoy conviven tres situaciones. El curso les da un código que vas a declarar al final de esta lección.
+
+| Código           | Cómo se llega                                                                                                  | Qué capa gratuita tiene                                                                                         |
+| ---------------- | -------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `A`              | Cuenta creada **antes del 15/07/2025**                                                                         | Free Tier legado: ofertas de 12 meses desde el alta, ofertas "always free" y pruebas cortas                     |
+| `B-free`/`B-paid` | Cuenta creada desde el 15/07/2025 con el alta clásica (email y contraseña, hoy llamada "Sign up for AWS (advanced)") | Elegís **Free plan** o **Paid plan**, con créditos y ofertas "always free"                                     |
+| `C-free`/`C-paid` | Cuenta creada con la "nueva experiencia de AWS" (login con Google, GitHub o Apple)                             | Igual que B, pero sin usuario root, con región fija y políticas de control (SCP) administradas por AWS          |
+
+<Source href="https://aws.amazon.com/blogs/aws/aws-free-tier-update-new-customers-can-get-started-and-explore-aws-with-up-to-200-in-credits" label="AWS News Blog: actualización del Free Tier (15/07/2025)" />
+<Source href="https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/billing-getting-started.html" label="Billing User Guide: las dos formas de darse de alta" />
+
+La nueva experiencia (C) se habilita de a poco y solo para clientes nuevos, así que es posible que nunca la veas. Si te registraste con Google, GitHub o Apple y nunca elegiste "Root user" para entrar, probablemente sea tu caso.
+
+```mermaid
+flowchart TD
+  start([¿Cuándo creaste la cuenta?]) -->|antes del 15/07/2025| A[A · legada]
+  start -->|desde el 15/07/2025| how{¿Cómo te registraste?}
+  how -->|email y contraseña, hay root| B{¿Qué plan ves?}
+  how -->|Google, GitHub o Apple, sin root| C{¿Qué plan ves?}
+  B -->|Free plan| Bf[B-free]
+  B -->|Paid plan| Bp[B-paid]
+  C -->|Free plan| Cf[C-free]
+  C -->|Paid plan| Cp[C-paid]
+```
+
+## Free plan y Paid plan
+
+Las cuentas creadas desde el 15/07/2025 (B y C) eligen un plan al darse de alta.
+
+- **Créditos**: con cualquiera de los dos planes recibís **USD 100** en créditos al crear la cuenta, y podés ganar **hasta USD 100 más** completando actividades. <Source href="https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/free-tier-plans.html" label="Choosing a plan" />
+- **Actividades**: AWS anunció cinco actividades de USD 20 cada una. Una de ellas es **crear un presupuesto en AWS Budgets**, que vas a hacer en `n0-m10`. <Source href="https://aws.amazon.com/blogs/aws/aws-free-tier-update-new-customers-can-get-started-and-explore-aws-with-up-to-200-in-credits" label="AWS News Blog (15/07/2025)" />
+- **Duración del Free plan**: termina a los **seis meses** o cuando se agotan los créditos, lo que ocurra primero.
+- **Al terminar el Free plan**: la cuenta **se cierra automáticamente** y perdés el acceso a recursos y datos. AWS conserva el contenido **90 días**; si en ese plazo pasás al Paid plan, recuperás la cuenta y los créditos sobrantes se aplican a facturas futuras. Si no, AWS borra la cuenta y todos sus recursos.
+- **En el Free plan no hay cargos**: la documentación lo dice así: *"No charges incur during usage"*. El riesgo no es una factura sino **quedarte sin cuenta** antes de terminar el curso.
+- **Paid plan**: da acceso a todos los servicios. Lo que excede los créditos, o lo que usa servicios donde los créditos no aplican, se cobra a precio *pay-as-you-go*. La cuenta no se cierra al agotar los créditos.
+- **No hay vuelta atrás**: del Paid plan no se puede volver al Free plan. <Source href="https://aws.amazon.com/free/free-tier-faqs/" label="AWS Free Tier FAQ" />
+
+<Callout kind="cost" title="Si tu cuenta es legada (A)">
+
+Las cuentas creadas antes del 15/07/2025 no tienen planes ni créditos: tienen las ofertas de 12 meses del Free Tier legado. Pasados los 12 meses, o por encima de los límites, **se cobra en la tarjeta** y no hay corte automático. Es el caso de mayor riesgo económico del curso. <Source href="https://aws.amazon.com/free/legacy/free-tier-faqs/" label="FAQ del Free Tier legado" />
+
+</Callout>
+
+<Callout kind="warning" title="El curso y el reloj de seis meses">
+
+Si tu cuenta está en Free plan, el curso completo tiene que entrar en esos seis meses. Anotá la fecha de alta y revisá cada tanto los créditos restantes. `aws-quest doctor` está pensado para mostrártelos sin costo, con una lectura de la API del Free Tier.
+
+</Callout>
+
+## "Always free" frente a "consume créditos"
+
+Algunas ofertas son *always free*: asignaciones mensuales que no vencen, se suman entre todas las regiones y lo que no usás no se acumula. Otras, en las cuentas nuevas, no tienen asignación propia: se pagan con créditos. Saberlo desde el día uno te dice qué misiones gastan.
+
+| Grupo                                   | Servicios del curso                                                                                                                                   |
+| --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Sin cargo o *always free* (dentro de los límites) | IAM, AWS Budgets (monitorear), Lambda, DynamoDB con capacidad aprovisionada, SQS, SNS sin SMS, EventBridge, CloudWatch, CloudFront *pay-as-you-go*, CloudFormation y CDK |
+| Consume créditos en cuentas nuevas      | S3, EC2, EBS, RDS y las direcciones IPv4 públicas                                                                                                      |
+
+<Source href="https://aws.amazon.com/iam/faqs/" label="IAM FAQ: sin cargo adicional" />
+<Source href="https://aws.amazon.com/aws-cost-management/aws-budgets/pricing/" label="AWS Budgets pricing" />
+<Source href="https://aws.amazon.com/s3/pricing/" label="Amazon S3 pricing" />
+
+Ojo con dos detalles. En una cuenta Paid, o legada fuera de los 12 meses, lo que excede el *always free* **se cobra**; en el Free plan, consume créditos. Y "gratis" siempre significa "dentro de un límite": diez alarmas de CloudWatch son gratis, la undécima no.
+
+## Por qué el curso nunca crea una Organization
+
+AWS Organizations agrupa cuentas bajo una administración central. Es una herramienta valiosa en una empresa, pero en tu cuenta de práctica tiene un efecto colateral: **unirse a AWS Organizations, o configurar una landing zone de AWS Control Tower, pasa automáticamente una cuenta del Free plan al Paid plan**. Por eso ninguna misión del curso te lo pide. <Source href="https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/free-tier-plans.html" label="Choosing a plan: pase automático al Paid plan" />
+
+## Dónde ver tu plan
+
+- **En la consola**: la página de inicio de AWS Billing and Cost Management muestra tu plan, el saldo de créditos y los días restantes. <Source href="https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/free-tier-plans.html" label="Choosing a plan" />
+- **Por API**: la operación `GetAccountPlanState` de la API del Free Tier devuelve `accountPlanType` (`FREE` o `PAID`), `accountPlanStatus` (`NOT_STARTED`, `ACTIVE` o `EXPIRED`), los créditos restantes y la fecha de vencimiento. <Source href="https://docs.aws.amazon.com/aws-cost-management/latest/APIReference/API_freetier_GetAccountPlanState.html" label="API Reference: GetAccountPlanState" />
+
+Con la AWS CLI configurada (lo vas a hacer en `n0-m05` y `n0-m07`), la consulta es esta. El curso nunca la ejecuta por vos:
+
+```bash
+aws freetier get-account-plan-state --region us-east-1 --profile reino
+```
+
+```json
+{
+  "accountId": "123456789012",
+  "accountPlanType": "FREE",
+  "accountPlanStatus": "ACTIVE",
+  "accountPlanRemainingCredits": { "amount": 100.0, "unit": "USD" },
+  "accountPlanExpirationDate": "2027-05-11T00:00:00Z"
+}
+```
+
+La salida es de ejemplo, con la cuenta ficticia `123456789012` que usa la documentación de AWS. En una cuenta legada (A) la API puede no responder igual: el curso todavía lo tiene que validar en una cuenta real y, mientras tanto, el verificador lo trata como opcional.
+
+<ExamTip title="Modelos de precios en CLF-C02">
+
+El examen Cloud Practitioner (CLF-C02) evalúa los modelos de precios y las herramientas de facturación: *pay-as-you-go*, Free Tier, AWS Budgets y Cost Explorer. Una pregunta clásica es distinguir lo **gratis para siempre** (*always free*) de lo **gratis por un tiempo** (12 meses del esquema legado, o créditos del Free plan).
+
+</ExamTip>
+
+## Declaración de linaje
+
+Ahora te toca a vos. Abajo vas a encontrar el formulario de la Declaración de linaje: cuatro preguntas sobre la fecha de alta, la forma de registro, el plan que ves en Billing and Cost Management y, si tu cuenta es de la nueva experiencia, la región que AWS te asignó.
+
+- El resultado es tu **código de cuenta** (`A`, `B-free`, `B-paid`, `C-free` o `C-paid`). Define qué variante de cada misión ves y qué checks te aplica el verificador.
+- También declarás tu **región de trabajo**. El valor por defecto es `us-east-2` (Ohio), la región que AWS asigna a las cuentas de la nueva experiencia de toda América. Si tu cuenta es C, poné la región que AWS te asignó: no se puede cambiar. <Source href="https://docs.aws.amazon.com/accounts/latest/reference/project-regions.html" label="Regiones de los projects de la nueva experiencia" />
+- Podés cambiar ambos datos cuando quieras desde tu perfil del curso. Si cambian, las verificaciones anteriores pueden pedir que verifiques de nuevo.
+
+En `n0-m07` el verificador compara el plan que declaraste con el que informa AWS. Si coinciden, ganás la insignia **Cartógrafo**.
