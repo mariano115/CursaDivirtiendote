@@ -1,0 +1,105 @@
+/*
+ * Design tokens of direction C, "Fortaleza Heraldica" (docs/design/directions/c.html).
+ * Dark is the default theme; `data-theme="light"` on the root element switches to light.
+ * Every text/background pair below meets WCAG 2.2 AA (4.5:1) in both themes.
+ */
+:root {
+  color-scheme: dark;
+
+  /* Colour */
+  --rk-bg: #0e1117;
+  --rk-surface: #171b24;
+  --rk-surface-2: #1e2430;
+  --rk-text: #e6e8ee;
+  --rk-muted: #a9b0c0;
+  --rk-accent: #c9a24b;
+  --rk-on-accent: #0e1117;
+  --rk-accent-text: #d8b45e;
+  --rk-border: #3a4256;
+  --rk-border-strong: #6b7690;
+  --rk-code-bg: #07090d;
+  --rk-code-text: #e6e8ee;
+  --rk-code-muted: #a9b0c0;
+  --rk-code-prompt: #d8b45e;
+  --rk-code-error: #ff9e9e;
+  --rk-ok: #8fdba6;
+  --rk-ok-bg: #14301f;
+  --rk-bad: #ff9e9e;
+  --rk-bad-bg: #3a1616;
+  --rk-warn: #f2c66d;
+  --rk-warn-bg: #3a2c0e;
+  --rk-tip-bg: #151e33;
+  --rk-horror-bg: #2e1417;
+  --rk-deco: #c9a24b;
+  --rk-deco-2: #d8b45e;
+  --rk-danger: #b3261e;
+  --rk-on-danger: #ffffff;
+  --rk-overlay: rgb(4 6 10 / 72%);
+
+  /* Typography */
+  --rk-font-title: 'Cinzel', Georgia, 'Times New Roman', serif;
+  --rk-font-body: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --rk-font-code: 'IBM Plex Mono', ui-monospace, Consolas, monospace;
+  --rk-text-xs: 0.78rem;
+  --rk-text-sm: 0.9rem;
+  --rk-text-md: 1rem;
+  --rk-text-lg: 1.15rem;
+  --rk-text-xl: 1.35rem;
+  --rk-text-2xl: 1.7rem;
+  --rk-leading: 1.7;
+
+  /* Spacing */
+  --rk-space-1: 4px;
+  --rk-space-2: 8px;
+  --rk-space-3: 12px;
+  --rk-space-4: 16px;
+  --rk-space-5: 20px;
+  --rk-space-6: 24px;
+  --rk-space-8: 32px;
+  --rk-space-10: 48px;
+
+  /* Shape: no rounded corners; corners are cut instead. */
+  --rk-radius: 0;
+  --rk-cut-sm: 10px;
+  --rk-cut-md: 18px;
+  --rk-banner-tip: 22px;
+  --rk-target: 44px;
+
+  /* Elevation and motion */
+  --rk-shadow: 0 12px 32px rgb(0 0 0 / 45%);
+  --rk-duration: 150ms;
+  --rk-focus: 3px solid var(--rk-accent-text);
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+  --rk-bg: #e3e6ec;
+  --rk-surface: #f6f7f9;
+  --rk-surface-2: #eceef2;
+  --rk-text: #14171f;
+  --rk-muted: #434a5b;
+  --rk-accent: #8b1a1a;
+  --rk-on-accent: #ffffff;
+  --rk-accent-text: #8b1a1a;
+  --rk-border: #7c8599;
+  --rk-border-strong: #4d566b;
+  --rk-code-bg: #1c2030;
+  --rk-code-text: #e8eaf0;
+  --rk-code-muted: #b4bacb;
+  --rk-code-prompt: #e0bc62;
+  --rk-code-error: #ffb0b0;
+  --rk-ok: #17603a;
+  --rk-ok-bg: #d8efe0;
+  --rk-bad: #9b1c1c;
+  --rk-bad-bg: #f9dcdc;
+  --rk-warn: #6b4200;
+  --rk-warn-bg: #fbebc8;
+  --rk-tip-bg: #dfe6f4;
+  --rk-horror-bg: #f5dada;
+  --rk-deco: #8a6a1f;
+  --rk-deco-2: #e0bc62;
+  --rk-danger: #9b1c1c;
+  --rk-on-danger: #ffffff;
+  --rk-overlay: rgb(20 23 31 / 60%);
+  --rk-shadow: 0 12px 32px rgb(20 23 31 / 25%);
+}
