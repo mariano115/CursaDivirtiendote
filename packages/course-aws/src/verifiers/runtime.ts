@@ -22,17 +22,15 @@ async function notImplemented(ctx: VerifyContext<AwsCourseServices>): Promise<Ch
   return Promise.resolve(
     ctx.plan
       .filter((planned) => planned.run)
-      .map(
-        (planned): CheckResult => ({
-          id: planned.id,
-          status: 'failed',
-          severity: planned.severity,
-          message: { es: NOT_IMPLEMENTED_MESSAGE },
-          hint: {
-            es: 'Este verificador todavía no está disponible: tu misión no se puede comprobar por ahora.',
-          },
-        }),
-      ),
+      .map((planned): CheckResult => ({
+        id: planned.id,
+        status: 'failed',
+        severity: planned.severity,
+        message: { es: NOT_IMPLEMENTED_MESSAGE },
+        hint: {
+          es: 'Este verificador todavía no está disponible: tu misión no se puede comprobar por ahora.',
+        },
+      })),
   );
 }
 

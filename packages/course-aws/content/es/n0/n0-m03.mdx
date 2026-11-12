@@ -4,11 +4,11 @@ En el reino nadie entra al castillo por ser simpático. Cada puerta pide un **se
 
 ## Identidades: usuario, grupo y rol
 
-| Concepto | Qué es                                                                                     | Credenciales                                              |
-| -------- | ------------------------------------------------------------------------------------------ | --------------------------------------------------------- |
-| Usuario  | Una identidad para una persona o una aplicación                                            | De **larga duración**: contraseña de consola y access keys |
-| Grupo    | Un conjunto de usuarios que comparten políticas. **No es una identidad**: no puede autenticarse | Ninguna                                                   |
-| Rol      | Una identidad que **se asume** cuando hace falta, por una persona, un servicio u otra cuenta | **Temporales**, emitidas por AWS STS (`AssumeRole`)       |
+| Concepto | Qué es                                                                                          | Credenciales                                               |
+| -------- | ----------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| Usuario  | Una identidad para una persona o una aplicación                                                 | De **larga duración**: contraseña de consola y access keys |
+| Grupo    | Un conjunto de usuarios que comparten políticas. **No es una identidad**: no puede autenticarse | Ninguna                                                    |
+| Rol      | Una identidad que **se asume** cuando hace falta, por una persona, un servicio u otra cuenta    | **Temporales**, emitidas por AWS STS (`AssumeRole`)        |
 
 Un rol no tiene contraseña ni access keys propias: quien lo asume recibe credenciales que vencen. Por eso AWS recomienda que las personas y las cargas de trabajo usen credenciales temporales siempre que se pueda, y que las instancias EC2 o las funciones Lambda usen roles en lugar de llaves guardadas en el código. <Source href="https://docs.aws.amazon.com/IAM/latest/UserGuide/root-user-best-practices.html" label="IAM: usar credenciales temporales" />
 
@@ -72,7 +72,7 @@ flowchart TD
   allow -->|no| D3[Denegada: deny implícito]
 ```
 
-El diagrama simplifica: también participan los *permissions boundaries* y las políticas de sesión, que recortan permisos pero nunca los agregan. <Source href="https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_evaluation-logic.html" label="Policy evaluation logic" />
+El diagrama simplifica: también participan los _permissions boundaries_ y las políticas de sesión, que recortan permisos pero nunca los agregan. <Source href="https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_evaluation-logic.html" label="Policy evaluation logic" />
 
 Las **SCP** (service control policies) de AWS Organizations funcionan como un **techo**: no dan permisos, solo limitan el máximo que una política de identidad puede conceder en las cuentas de la organización. Las cuentas de la nueva experiencia (C) viven bajo SCP administradas por AWS, por ejemplo la que bloquea los grupos IAM.
 
@@ -83,7 +83,7 @@ Las **SCP** (service control policies) de AWS Organizations funcionan como un **
 
 Dentro de una misma cuenta, el permiso efectivo es la **unión** de ambas, y un `Deny` explícito en cualquiera de las dos gana. <Source href="https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_evaluation-logic.html#policy-eval-basics-id-rdp" label="Identity-based and resource-based policies" />
 
-La **política de confianza** (*trust policy*) de un rol es una política de recurso especial: dice **quién puede asumir** el rol. Esta es la del verificador que vas a crear en `n0-m07`:
+La **política de confianza** (_trust policy_) de un rol es una política de recurso especial: dice **quién puede asumir** el rol. Esta es la del verificador que vas a crear en `n0-m07`:
 
 ```json
 {

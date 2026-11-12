@@ -23,7 +23,10 @@ Hay tareas que **solo** puede hacer el root. En una cuenta independiente (fuera 
 - restaurar los permisos si el único administrador IAM se los quitó por error;
 - editar o borrar una política de bucket de S3 que deniega el acceso a todos los principales.
 
-<Source href="https://docs.aws.amazon.com/IAM/latest/UserGuide/id_root-user.html#root-user-tasks" label="Tasks that require root user credentials" />
+<Source
+  href="https://docs.aws.amazon.com/IAM/latest/UserGuide/id_root-user.html#root-user-tasks"
+  label="Tasks that require root user credentials"
+/>
 
 Para todo lo demás, AWS recomienda con fuerza **no usar el root en el trabajo diario**: creás una identidad administrativa y guardás el root para esas pocas tareas. <Source href="https://docs.aws.amazon.com/IAM/latest/UserGuide/root-user-best-practices.html" label="Root user best practices" />
 
@@ -33,13 +36,16 @@ La autenticación multifactor (MFA) pide, además de la contraseña, algo que te
 
 AWS admite tres tipos de MFA para el root y para los usuarios IAM:
 
-| Tipo                                         | Cómo funciona                                                                 | Resistente a phishing |
-| -------------------------------------------- | ----------------------------------------------------------------------------- | --------------------- |
-| Passkeys y llaves de seguridad (FIDO)        | Criptografía de clave pública: una llave física o una passkey sincronizada    | Sí                    |
-| App autenticadora virtual (TOTP)             | Una app del teléfono genera un código de seis dígitos cada 30 segundos        | No                    |
-| Token físico TOTP                            | Un dispositivo genera el código; solo sirven los que vende AWS               | No                    |
+| Tipo                                  | Cómo funciona                                                              | Resistente a phishing |
+| ------------------------------------- | -------------------------------------------------------------------------- | --------------------- |
+| Passkeys y llaves de seguridad (FIDO) | Criptografía de clave pública: una llave física o una passkey sincronizada | Sí                    |
+| App autenticadora virtual (TOTP)      | Una app del teléfono genera un código de seis dígitos cada 30 segundos     | No                    |
+| Token físico TOTP                     | Un dispositivo genera el código; solo sirven los que vende AWS             | No                    |
 
-<Source href="https://docs.aws.amazon.com/IAM/latest/UserGuide/id_credentials_mfa.html" label="AWS Multi-factor authentication in IAM" />
+<Source
+  href="https://docs.aws.amazon.com/IAM/latest/UserGuide/id_credentials_mfa.html"
+  label="AWS Multi-factor authentication in IAM"
+/>
 
 - AWS recomienda passkeys o llaves de seguridad siempre que puedas, y una app TOTP mientras tanto.
 - Podés registrar **hasta ocho dispositivos MFA** por root o por usuario IAM. Registrar dos es la mejor defensa contra perder el teléfono.

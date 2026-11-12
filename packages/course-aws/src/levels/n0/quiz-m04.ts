@@ -242,7 +242,9 @@ export const n0m04: QuizMission = {
           },
           {
             id: 'user-keys',
-            text: t('Un usuario IAM con access keys guardadas en un archivo `.env` de la instancia'),
+            text: t(
+              'Un usuario IAM con access keys guardadas en un archivo `.env` de la instancia',
+            ),
             correct: false,
             feedback: t(
               'No. Son credenciales de larga duración: si el archivo se filtra, la llave sirve hasta que alguien la borre.',
@@ -419,7 +421,9 @@ export const n0m04: QuizMission = {
         hints: [
           {
             id: 'hint-summary-key',
-            text: t('Empieza con `Account`, sigue con las siglas del segundo factor y termina en `Enabled`.'),
+            text: t(
+              'Empieza con `Account`, sigue con las siglas del segundo factor y termina en `Enabled`.',
+            ),
           },
         ],
       },

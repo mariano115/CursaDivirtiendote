@@ -153,7 +153,10 @@ aws iam create-policy \
   --profile reino
 ```
 
-<Source href="https://docs.aws.amazon.com/cli/latest/reference/iam/create-policy.html" label="AWS CLI Reference: iam create-policy" />
+<Source
+  href="https://docs.aws.amazon.com/cli/latest/reference/iam/create-policy.html"
+  label="AWS CLI Reference: iam create-policy"
+/>
 
 ## Paso 3 · Escribir la política de confianza
 
@@ -220,7 +223,10 @@ aws configure set source_profile reino-process --profile aws-quest
 aws sts get-caller-identity --profile aws-quest
 ```
 
-<Source href="https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-sign-in.html#cli-configure-sign-in-cached-credentials" label="Sharing login credentials as process credentials" />
+<Source
+  href="https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-sign-in.html#cli-configure-sign-in-cached-credentials"
+  label="Sharing login credentials as process credentials"
+/>
 
 </Callout>
 
@@ -254,13 +260,13 @@ El `Arn` tiene que terminar en `:user/aq-verifier`. Esa access key es la **únic
 
 Qué comprueba el verificador:
 
-| Check | Qué mira |
-| --- | --- |
-| `caller-resolves`, `caller-not-root`, `caller-is-verifier` | Que el perfil funciona, que no sos root y que la identidad es `aq-verifier` |
-| `trust-same-account` | Que la trust policy del rol no admite `Principal: "*"` ni otras cuentas |
-| `policy-attached`, `policy-readonly` | Que la política del curso está adjunta, sin inline, y solo tiene lecturas |
-| `cannot-write` | Que el simulador de IAM niega escrituras como `iam:CreateUser` o `s3:DeleteBucket` |
-| `region-matches` | Que la región del perfil es `{{REGION}}` |
-| `plan-matches` (opcional) | Que el plan que declaraste coincide con el de AWS: te da la insignia Cartógrafo |
+| Check                                                      | Qué mira                                                                           |
+| ---------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `caller-resolves`, `caller-not-root`, `caller-is-verifier` | Que el perfil funciona, que no sos root y que la identidad es `aq-verifier`        |
+| `trust-same-account`                                       | Que la trust policy del rol no admite `Principal: "*"` ni otras cuentas            |
+| `policy-attached`, `policy-readonly`                       | Que la política del curso está adjunta, sin inline, y solo tiene lecturas          |
+| `cannot-write`                                             | Que el simulador de IAM niega escrituras como `iam:CreateUser` o `s3:DeleteBucket` |
+| `region-matches`                                           | Que la región del perfil es `{{REGION}}`                                           |
+| `plan-matches` (opcional)                                  | Que el plan que declaraste coincide con el de AWS: te da la insignia Cartógrafo    |
 
 **Limpieza:** no aplica durante el curso. El vigía trabaja hasta el último nivel; al terminar el curso te vamos a indicar cómo borrarlo.

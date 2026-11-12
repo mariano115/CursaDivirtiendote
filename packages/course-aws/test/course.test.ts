@@ -41,9 +41,9 @@ describe('manifest', () => {
 
   it('has the 12 missions of N0 with the syllabus ids, kinds, prerequisites, minutes and XP', () => {
     const missions = allMissions(manifest);
-    expect(
-      missions.map((m) => [m.id, m.kind, m.prerequisites, m.estimatedMinutes, m.xp]),
-    ).toEqual(SYLLABUS_N0.map((row) => [row[0], row[1], [...row[2]], row[3], row[4]]));
+    expect(missions.map((m) => [m.id, m.kind, m.prerequisites, m.estimatedMinutes, m.xp])).toEqual(
+      SYLLABUS_N0.map((row) => [row[0], row[1], [...row[2]], row[3], row[4]]),
+    );
   });
 
   it('gives 1.600 XP in N0', () => {

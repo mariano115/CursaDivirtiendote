@@ -6,7 +6,7 @@ Un tesoro sin vigía no se vacía de golpe: se vacía de a una moneda, de noche,
 
 AWS Budgets compara tu gasto con un monto que definís y te avisa cuando lo superás o cuando el pronóstico dice que lo vas a superar.
 
-- **Monitorear y recibir notificaciones es gratis.** Lo que se cobra son los presupuestos con *budget actions* a partir del tercero (USD 0,10 por día cada uno) y los *Budget Reports* (USD 0,01 por reporte). El curso no usa ninguna de las dos. <Source href="https://aws.amazon.com/aws-cost-management/aws-budgets/pricing/" label="AWS Budgets pricing" />
+- **Monitorear y recibir notificaciones es gratis.** Lo que se cobra son los presupuestos con _budget actions_ a partir del tercero (USD 0,10 por día cada uno) y los _Budget Reports_ (USD 0,01 por reporte). El curso no usa ninguna de las dos. <Source href="https://aws.amazon.com/aws-cost-management/aws-budgets/pricing/" label="AWS Budgets pricing" />
 - El tipo que vas a usar es un **presupuesto de costo** (`COST`), con período **mensual** y monto fijo.
 - Cada alerta tiene un **umbral** (porcentaje o monto) y un **tipo**: `ACTUAL` (lo que ya gastaste) o `FORECASTED` (lo que AWS proyecta para fin de mes).
 - Las alertas llegan por **email** (hasta 10 destinatarios por notificación) o por un topic de SNS. **Cada email nuevo tiene que verificarse**: AWS Budgets te manda un correo desde una dirección `@aws.com`, abrís el link e iniciás sesión en tu cuenta. Hasta entonces el destinatario figura como `Pending` y no recibe avisos. El link vence a las 12 horas. <Source href="https://docs.aws.amazon.com/cost-management/latest/userguide/budgets-email-recipients.html" label="Adding email recipients to a budget notification" />
@@ -19,9 +19,9 @@ Este es el error más caro del nivel, justamente porque no cuesta nada... hasta 
 En la API de Budgets, `CostTypes.IncludeCredit` vale **`true` por defecto**: el presupuesto **descuenta los créditos** del costo. <Source href="https://docs.aws.amazon.com/aws-cost-management/latest/APIReference/API_budgets_CostTypes.html" label="API Reference: CostTypes" /> En una cuenta nueva, cubierta por USD 100 o 200 de créditos, eso significa:
 
 | Gastaste en el mes | Costo según un presupuesto que descuenta créditos | ¿Avisa un presupuesto de USD 5? |
-| ------------------ | -------------------------------------------------- | ------------------------------- |
-| USD 3 en créditos  | USD 0                                              | No                              |
-| USD 40 en créditos | USD 0                                              | No                              |
+| ------------------ | ------------------------------------------------- | ------------------------------- |
+| USD 3 en créditos  | USD 0                                             | No                              |
+| USD 40 en créditos | USD 0                                             | No                              |
 
 En el Free plan, los créditos son **todo tu margen**: cuando se agotan, la cuenta se cierra. Un vigía que no los cuenta es un vigía ciego. Por eso el curso pide un presupuesto de **consumo bruto**, que **excluye los créditos** (`IncludeCredit = false`): avisa en cuanto gastás USD 1 de créditos o de dinero, que para tu propósito es lo mismo.
 
@@ -42,7 +42,10 @@ Es el vigía clásico, independiente de Budgets:
 - Antes hay que activar **Receive CloudWatch Billing Alerts** en las preferencias de facturación. **No se puede desactivar después** (sí podés borrar las alarmas) y la métrica tarda unos 15 minutos en estar disponible.
 - La alarma compara el cargo **actual**, no una proyección. Si la creás cuando ya superaste el umbral, pasa a `ALARM` de inmediato.
 
-<Source href="https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/monitor_estimated_charges_with_cloudwatch.html" label="Create a billing alarm to monitor your estimated AWS charges" />
+<Source
+  href="https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/monitor_estimated_charges_with_cloudwatch.html"
+  label="Create a billing alarm to monitor your estimated AWS charges"
+/>
 
 <Callout kind="cost" title="Lo que cuesta la alarma">
 
@@ -102,7 +105,7 @@ En el Paid plan de la nueva experiencia existe un freno de verdad: el **spend li
 
 <HorrorStory title="El bucket que facturó USD 1.300 en un día" source="https://www.theregister.com/2024/05/01/aws_s3_bucket_abuse/" sourceLabel="The Register, 01/05/2024">
 
-En 2024, un desarrollador creó un único bucket de S3 para una prueba de concepto. El nombre coincidía con un valor por defecto de una herramienta de backup *open source*, así que instalaciones ajenas empezaron a mandarle requests. En un solo día recibió casi **100 millones de PUT no autorizados**, que generaron **más de USD 1.300** en cargos, y lo notó dos días después.
+En 2024, un desarrollador creó un único bucket de S3 para una prueba de concepto. El nombre coincidía con un valor por defecto de una herramienta de backup _open source_, así que instalaciones ajenas empezaron a mandarle requests. En un solo día recibió casi **100 millones de PUT no autorizados**, que generaron **más de USD 1.300** en cargos, y lo notó dos días después.
 
 AWS reconoció que los clientes no deberían pagar requests que no iniciaron y, desde 2024, **S3 no le cobra al dueño del bucket los requests que terminan en HTTP 403** cuando vienen de fuera de su cuenta u organización. <Source href="https://aws.amazon.com/about-aws/whats-new/2024/08/amazon-s3-no-charges-several-http-error-codes" label="AWS What's New (19/08/2024)" />
 

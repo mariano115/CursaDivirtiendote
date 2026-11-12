@@ -15,4 +15,10 @@ export {
   verifierSpecs,
 } from './verifiers/specs.js';
 export { verifierPolicyN0 } from './verifiers/policy-n0.js';
-export { ACCOUNT_KIND, ACCOUNT_KINDS, DEFAULT_REGION, REGION, type AccountKind } from './settings.js';
+export {
+  ACCOUNT_KIND,
+  ACCOUNT_KINDS,
+  DEFAULT_REGION,
+  REGION,
+  type AccountKind,
+} from './settings.js';

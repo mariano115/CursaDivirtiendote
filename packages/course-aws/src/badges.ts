@@ -25,7 +25,12 @@ export const courseBadges: BadgeDefinition[] = [
       type: 'all',
       of: [
         { type: 'setting-recorded', key: 'account-kind' },
-        { type: 'checks-passed', missionId: 'n0-m07', purpose: 'verify', checkIds: ['plan-matches'] },
+        {
+          type: 'checks-passed',
+          missionId: 'n0-m07',
+          purpose: 'verify',
+          checkIds: ['plan-matches'],
+        },
       ],
     },
   },
@@ -59,9 +64,7 @@ export const courseBadges: BadgeDefinition[] = [
   {
     id: 'oraculo-perfecto',
     name: t('Oráculo Perfecto'),
-    description: t(
-      'Todos los quizzes de un nivel al 100 %, en el primer intento y sin pistas.',
-    ),
+    description: t('Todos los quizzes de un nivel al 100 %, en el primer intento y sin pistas.'),
     condition: {
       type: 'any',
       of: [{ type: 'perfect-quizzes', levelId: 'n0', firstAttempt: true, withoutHints: true }],

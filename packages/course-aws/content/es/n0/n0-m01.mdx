@@ -6,14 +6,20 @@ Antes de levantar una sola piedra de muralla, el Tesorero del reino hace el cens
 
 Hoy conviven tres situaciones. El curso les da un código que vas a declarar al final de esta lección.
 
-| Código           | Cómo se llega                                                                                                  | Qué capa gratuita tiene                                                                                         |
-| ---------------- | -------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| `A`              | Cuenta creada **antes del 15/07/2025**                                                                         | Free Tier legado: ofertas de 12 meses desde el alta, ofertas "always free" y pruebas cortas                     |
-| `B-free`/`B-paid` | Cuenta creada desde el 15/07/2025 con el alta clásica (email y contraseña, hoy llamada "Sign up for AWS (advanced)") | Elegís **Free plan** o **Paid plan**, con créditos y ofertas "always free"                                     |
-| `C-free`/`C-paid` | Cuenta creada con la "nueva experiencia de AWS" (login con Google, GitHub o Apple)                             | Igual que B, pero sin usuario root, con región fija y políticas de control (SCP) administradas por AWS          |
+| Código            | Cómo se llega                                                                                                        | Qué capa gratuita tiene                                                                                |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `A`               | Cuenta creada **antes del 15/07/2025**                                                                               | Free Tier legado: ofertas de 12 meses desde el alta, ofertas "always free" y pruebas cortas            |
+| `B-free`/`B-paid` | Cuenta creada desde el 15/07/2025 con el alta clásica (email y contraseña, hoy llamada "Sign up for AWS (advanced)") | Elegís **Free plan** o **Paid plan**, con créditos y ofertas "always free"                             |
+| `C-free`/`C-paid` | Cuenta creada con la "nueva experiencia de AWS" (login con Google, GitHub o Apple)                                   | Igual que B, pero sin usuario root, con región fija y políticas de control (SCP) administradas por AWS |
 
-<Source href="https://aws.amazon.com/blogs/aws/aws-free-tier-update-new-customers-can-get-started-and-explore-aws-with-up-to-200-in-credits" label="AWS News Blog: actualización del Free Tier (15/07/2025)" />
-<Source href="https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/billing-getting-started.html" label="Billing User Guide: las dos formas de darse de alta" />
+<Source
+  href="https://aws.amazon.com/blogs/aws/aws-free-tier-update-new-customers-can-get-started-and-explore-aws-with-up-to-200-in-credits"
+  label="AWS News Blog: actualización del Free Tier (15/07/2025)"
+/>
+<Source
+  href="https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/billing-getting-started.html"
+  label="Billing User Guide: las dos formas de darse de alta"
+/>
 
 La nueva experiencia (C) se habilita de a poco y solo para clientes nuevos, así que es posible que nunca la veas. Si te registraste con Google, GitHub o Apple y nunca elegiste "Root user" para entrar, probablemente sea tu caso.
 
@@ -37,8 +43,8 @@ Las cuentas creadas desde el 15/07/2025 (B y C) eligen un plan al darse de alta.
 - **Actividades**: AWS anunció cinco actividades de USD 20 cada una. Una de ellas es **crear un presupuesto en AWS Budgets**, que vas a hacer en `n0-m10`. <Source href="https://aws.amazon.com/blogs/aws/aws-free-tier-update-new-customers-can-get-started-and-explore-aws-with-up-to-200-in-credits" label="AWS News Blog (15/07/2025)" />
 - **Duración del Free plan**: termina a los **seis meses** o cuando se agotan los créditos, lo que ocurra primero.
 - **Al terminar el Free plan**: la cuenta **se cierra automáticamente** y perdés el acceso a recursos y datos. AWS conserva el contenido **90 días**; si en ese plazo pasás al Paid plan, recuperás la cuenta y los créditos sobrantes se aplican a facturas futuras. Si no, AWS borra la cuenta y todos sus recursos.
-- **En el Free plan no hay cargos**: la documentación lo dice así: *"No charges incur during usage"*. El riesgo no es una factura sino **quedarte sin cuenta** antes de terminar el curso.
-- **Paid plan**: da acceso a todos los servicios. Lo que excede los créditos, o lo que usa servicios donde los créditos no aplican, se cobra a precio *pay-as-you-go*. La cuenta no se cierra al agotar los créditos.
+- **En el Free plan no hay cargos**: la documentación lo dice así: _"No charges incur during usage"_. El riesgo no es una factura sino **quedarte sin cuenta** antes de terminar el curso.
+- **Paid plan**: da acceso a todos los servicios. Lo que excede los créditos, o lo que usa servicios donde los créditos no aplican, se cobra a precio _pay-as-you-go_. La cuenta no se cierra al agotar los créditos.
 - **No hay vuelta atrás**: del Paid plan no se puede volver al Free plan. <Source href="https://aws.amazon.com/free/free-tier-faqs/" label="AWS Free Tier FAQ" />
 
 <Callout kind="cost" title="Si tu cuenta es legada (A)">
@@ -55,18 +61,21 @@ Si tu cuenta está en Free plan, el curso completo tiene que entrar en esos seis
 
 ## "Always free" frente a "consume créditos"
 
-Algunas ofertas son *always free*: asignaciones mensuales que no vencen, se suman entre todas las regiones y lo que no usás no se acumula. Otras, en las cuentas nuevas, no tienen asignación propia: se pagan con créditos. Saberlo desde el día uno te dice qué misiones gastan.
+Algunas ofertas son _always free_: asignaciones mensuales que no vencen, se suman entre todas las regiones y lo que no usás no se acumula. Otras, en las cuentas nuevas, no tienen asignación propia: se pagan con créditos. Saberlo desde el día uno te dice qué misiones gastan.
 
-| Grupo                                   | Servicios del curso                                                                                                                                   |
-| --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Sin cargo o *always free* (dentro de los límites) | IAM, AWS Budgets (monitorear), Lambda, DynamoDB con capacidad aprovisionada, SQS, SNS sin SMS, EventBridge, CloudWatch, CloudFront *pay-as-you-go*, CloudFormation y CDK |
-| Consume créditos en cuentas nuevas      | S3, EC2, EBS, RDS y las direcciones IPv4 públicas                                                                                                      |
+| Grupo                                             | Servicios del curso                                                                                                                                                      |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Sin cargo o _always free_ (dentro de los límites) | IAM, AWS Budgets (monitorear), Lambda, DynamoDB con capacidad aprovisionada, SQS, SNS sin SMS, EventBridge, CloudWatch, CloudFront _pay-as-you-go_, CloudFormation y CDK |
+| Consume créditos en cuentas nuevas                | S3, EC2, EBS, RDS y las direcciones IPv4 públicas                                                                                                                        |
 
 <Source href="https://aws.amazon.com/iam/faqs/" label="IAM FAQ: sin cargo adicional" />
-<Source href="https://aws.amazon.com/aws-cost-management/aws-budgets/pricing/" label="AWS Budgets pricing" />
+<Source
+  href="https://aws.amazon.com/aws-cost-management/aws-budgets/pricing/"
+  label="AWS Budgets pricing"
+/>
 <Source href="https://aws.amazon.com/s3/pricing/" label="Amazon S3 pricing" />
 
-Ojo con dos detalles. En una cuenta Paid, o legada fuera de los 12 meses, lo que excede el *always free* **se cobra**; en el Free plan, consume créditos. Y "gratis" siempre significa "dentro de un límite": diez alarmas de CloudWatch son gratis, la undécima no.
+Ojo con dos detalles. En una cuenta Paid, o legada fuera de los 12 meses, lo que excede el _always free_ **se cobra**; en el Free plan, consume créditos. Y "gratis" siempre significa "dentro de un límite": diez alarmas de CloudWatch son gratis, la undécima no.
 
 ## Por qué el curso nunca crea una Organization
 
@@ -97,7 +106,7 @@ La salida es de ejemplo, con la cuenta ficticia `123456789012` que usa la docume
 
 <ExamTip title="Modelos de precios en CLF-C02">
 
-El examen Cloud Practitioner (CLF-C02) evalúa los modelos de precios y las herramientas de facturación: *pay-as-you-go*, Free Tier, AWS Budgets y Cost Explorer. Una pregunta clásica es distinguir lo **gratis para siempre** (*always free*) de lo **gratis por un tiempo** (12 meses del esquema legado, o créditos del Free plan).
+El examen Cloud Practitioner (CLF-C02) evalúa los modelos de precios y las herramientas de facturación: _pay-as-you-go_, Free Tier, AWS Budgets y Cost Explorer. Una pregunta clásica es distinguir lo **gratis para siempre** (_always free_) de lo **gratis por un tiempo** (12 meses del esquema legado, o créditos del Free plan).
 
 </ExamTip>
 

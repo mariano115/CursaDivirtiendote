@@ -42,14 +42,17 @@ Si ves `aws-cli/1.x`, tenés la versión 1: instalá la 2 con la guía oficial. 
 
 Todo comando sigue la misma forma: `aws <servicio> <operación> [opciones]`. La operación es el nombre de la API en kebab-case: `GetCallerIdentity` se escribe `get-caller-identity`.
 
-| Opción global | Para qué sirve                                                                                          |
-| ------------- | ------------------------------------------------------------------------------------------------------- |
-| `--region`    | Región de esta llamada; pisa la del perfil                                                              |
-| `--profile`   | Perfil de `~/.aws/config` que aporta credenciales y configuración                                       |
-| `--output`    | Formato: `json`, `text`, `table`, `yaml`                                                                 |
-| `--query`     | Filtro JMESPath que se aplica en tu máquina sobre la respuesta                                          |
+| Opción global | Para qué sirve                                                    |
+| ------------- | ----------------------------------------------------------------- |
+| `--region`    | Región de esta llamada; pisa la del perfil                        |
+| `--profile`   | Perfil de `~/.aws/config` que aporta credenciales y configuración |
+| `--output`    | Formato: `json`, `text`, `table`, `yaml`                          |
+| `--query`     | Filtro JMESPath que se aplica en tu máquina sobre la respuesta    |
 
-<Source href="https://docs.aws.amazon.com/cli/latest/reference/iam/create-policy.html" label="AWS CLI Reference: opciones globales" />
+<Source
+  href="https://docs.aws.amazon.com/cli/latest/reference/iam/create-policy.html"
+  label="AWS CLI Reference: opciones globales"
+/>
 
 `--query` evita pipelines frágiles. Por ejemplo, para obtener solo el número de cuenta:
 
@@ -67,7 +70,10 @@ La CLI guarda su configuración en dos archivos de tu carpeta personal:
 - **`~/.aws/config`**: región, formato de salida, roles a asumir, sesiones de `aws login`. Las secciones se escriben `[profile nombre]` (salvo `[default]`).
 - **`~/.aws/credentials`**: access keys de larga duración, si las hubiera. Las secciones se escriben `[nombre]`, **sin** la palabra `profile`.
 
-<Source href="https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-files.html" label="Configuration and credential file settings" />
+<Source
+  href="https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-files.html"
+  label="Configuration and credential file settings"
+/>
 
 Para no repetir `--profile` en cada comando, podés exportar `AWS_PROFILE`; `--profile` igual la pisa. Y si una opción aparece en varios lugares, gana el primero de esta lista: <Source href="https://docs.aws.amazon.com/cli/latest/userguide/cli-chap-authentication.html#cli-chap-authentication-precedence" label="Configuration and credential precedence" />
 

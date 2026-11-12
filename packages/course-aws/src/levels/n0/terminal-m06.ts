@@ -91,7 +91,9 @@ export const n0m06: TerminalSimMission = {
         explanation: t(
           '`aws login` usa tu sesión de la consola y genera credenciales temporales que la CLI renueva sola hasta 12 horas. No guarda ninguna access key en tu disco.',
         ),
-        hints: [{ id: 'hint-login', text: t('El comando es `aws login` con la opción `--profile`.') }],
+        hints: [
+          { id: 'hint-login', text: t('El comando es `aws login` con la opción `--profile`.') },
+        ],
         traps: [
           {
             id: 'configure-keys',
@@ -150,14 +152,18 @@ export const n0m06: TerminalSimMission = {
         explanation: t(
           'La columna TYPE dice el origen: `manual` (opción del comando), `env` (variable de entorno), `config-file`... Es la primera herramienta para diagnosticar un perfil.',
         ),
-        hints: [{ id: 'hint-configure-list', text: t('Es `aws configure` con la subcomando `list`.') }],
+        hints: [
+          { id: 'hint-configure-list', text: t('Es `aws configure` con la subcomando `list`.') },
+        ],
       },
       {
         id: 'configure-get-region',
         instruction: t('Mostrá solo la región configurada en el perfil `reino`.'),
         accept: [{ type: 'exact', command: 'aws configure get region --profile reino' }],
         output: { stdout: '{{REGION}}' },
-        hints: [{ id: 'hint-configure-get', text: t('`aws configure get <clave> --profile <perfil>`.') }],
+        hints: [
+          { id: 'hint-configure-get', text: t('`aws configure get <clave> --profile <perfil>`.') },
+        ],
       },
       {
         id: 'create-policy',
@@ -194,7 +200,8 @@ export const n0m06: TerminalSimMission = {
             id: 'missing-file-prefix',
             match: {
               type: 'regex',
-              pattern: 'aws iam create-policy .*--policy-document (\\./)?aq-verifier-readonly-n0\\.json.*',
+              pattern:
+                'aws iam create-policy .*--policy-document (\\./)?aq-verifier-readonly-n0\\.json.*',
             },
             output: {
               stderr:
@@ -231,7 +238,9 @@ export const n0m06: TerminalSimMission = {
         hints: [
           {
             id: 'hint-create-role',
-            text: t('`aws iam create-role --role-name ... --assume-role-policy-document file://...`.'),
+            text: t(
+              '`aws iam create-role --role-name ... --assume-role-policy-document file://...`.',
+            ),
           },
         ],
       },
@@ -415,7 +424,9 @@ export const n0m06: TerminalSimMission = {
       },
       {
         id: 'confirm-region',
-        instruction: t('Volvé a listar la configuración de `aws-quest` y confirmá el origen de la región.'),
+        instruction: t(
+          'Volvé a listar la configuración de `aws-quest` y confirmá el origen de la región.',
+        ),
         accept: [{ type: 'exact', command: 'aws configure list --profile aws-quest' }],
         output: {
           stdout:

@@ -126,7 +126,10 @@ export const n0m11: QuizMission = {
           'La AWS CLI encuentra la misma opción configurada en cuatro lugares. Ordená de **mayor a menor** precedencia (el primero gana):',
         ),
         steps: [
-          { id: 'cli-options', text: t('Opciones de la línea de comandos (`--region`, `--profile`)') },
+          {
+            id: 'cli-options',
+            text: t('Opciones de la línea de comandos (`--region`, `--profile`)'),
+          },
           { id: 'env-vars', text: t('Variables de entorno (`AWS_PROFILE`, `AWS_REGION`)') },
           { id: 'credentials-file', text: t('Archivo `~/.aws/credentials`') },
           { id: 'config-file', text: t('Archivo `~/.aws/config`') },
@@ -239,7 +242,9 @@ export const n0m11: QuizMission = {
         steps: [
           {
             id: 'cost-explorer',
-            text: t('Abrir Cost Explorer en la consola y ver qué servicio y qué región generan el gasto'),
+            text: t(
+              'Abrir Cost Explorer en la consola y ver qué servicio y qué región generan el gasto',
+            ),
           },
           {
             id: 'find-orphans',
@@ -253,7 +258,9 @@ export const n0m11: QuizMission = {
           },
           {
             id: 'support-case',
-            text: t('Si aparece un cargo que no reconocés, abrir un caso de facturación en AWS Support'),
+            text: t(
+              'Si aparece un cargo que no reconocés, abrir un caso de facturación en AWS Support',
+            ),
           },
         ],
         feedback: {

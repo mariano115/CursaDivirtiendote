@@ -119,7 +119,9 @@ export const n0m10: PracticeMission = {
       id: 'billable',
       when: [accountIn(['A', 'B-paid'])],
       support: 'full',
-      notes: t('Presupuesto y alarma de facturación, ambos obligatorios: tu cuenta puede facturar.'),
+      notes: t(
+        'Presupuesto y alarma de facturación, ambos obligatorios: tu cuenta puede facturar.',
+      ),
     },
     {
       id: 'free-plan',

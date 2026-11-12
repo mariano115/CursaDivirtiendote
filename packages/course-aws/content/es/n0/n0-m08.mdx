@@ -102,13 +102,13 @@ aws iam update-account-password-policy \
 
 Ejecutá el comando de verificación completo que te muestra esta página, por ejemplo `npx aws-quest verify n0-m08 --profile aws-quest`.
 
-| Check | Qué mira | Tu cuenta |
-| --- | --- | --- |
-| `root-mfa` | `AccountMFAEnabled` vale 1 | A y B (en C, omitido) |
-| `root-no-keys` | `AccountAccessKeysPresent` vale 0 | Todas |
-| `console-users-mfa` | Todo usuario con login profile tiene MFA | A y B (en C, omitido) |
-| `no-long-lived-keys` | Ningún usuario, salvo `aq-verifier`, tiene access keys activas | Todas |
-| `password-policy` (opcional) | Longitud mínima de 14 o más | A y B |
+| Check                        | Qué mira                                                       | Tu cuenta             |
+| ---------------------------- | -------------------------------------------------------------- | --------------------- |
+| `root-mfa`                   | `AccountMFAEnabled` vale 1                                     | A y B (en C, omitido) |
+| `root-no-keys`               | `AccountAccessKeysPresent` vale 0                              | Todas                 |
+| `console-users-mfa`          | Todo usuario con login profile tiene MFA                       | A y B (en C, omitido) |
+| `no-long-lived-keys`         | Ningún usuario, salvo `aq-verifier`, tiene access keys activas | Todas                 |
+| `password-policy` (opcional) | Longitud mínima de 14 o más                                    | A y B                 |
 
 Dos cosas no se pueden comprobar con lecturas: que no entres como root para el trabajo diario y, en las cuentas C, el MFA de tu Builder ID. Para eso están las autodeclaraciones de la misión; no dan XP, pero son un compromiso con vos.
 

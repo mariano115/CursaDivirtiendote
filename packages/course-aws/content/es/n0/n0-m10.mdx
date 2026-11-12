@@ -7,7 +7,7 @@ Llegó la hora de encender el fuego en las torres. Desde esta misión, cualquier
 
 <Callout kind="cost" title="Costo: ninguno">
 
-- Monitorear con AWS Budgets es gratis; no vas a usar *budget actions* ni *Budget Reports*. <Source href="https://aws.amazon.com/aws-cost-management/aws-budgets/pricing/" label="AWS Budgets pricing" />
+- Monitorear con AWS Budgets es gratis; no vas a usar _budget actions_ ni _Budget Reports_. <Source href="https://aws.amazon.com/aws-cost-management/aws-budgets/pricing/" label="AWS Budgets pricing" />
 - Una alarma estándar entra en las 10 alarmas gratis de CloudWatch, si no tenés otras diez: el check `alarm-quota` te lo cuenta. <Source href="https://aws.amazon.com/cloudwatch/pricing/" label="Amazon CloudWatch pricing" />
 - El email de SNS entra en su capa gratuita. **Nunca configures SMS.**
 
@@ -138,7 +138,10 @@ aws cloudwatch put-metric-alarm \
   --region us-east-1 --profile reino
 ```
 
-<Source href="https://docs.aws.amazon.com/cli/latest/reference/cloudwatch/put-metric-alarm.html" label="AWS CLI Reference: cloudwatch put-metric-alarm" />
+<Source
+  href="https://docs.aws.amazon.com/cli/latest/reference/cloudwatch/put-metric-alarm.html"
+  label="AWS CLI Reference: cloudwatch put-metric-alarm"
+/>
 
 - **No uses períodos de 10, 20 o 30 segundos**: convierten la alarma en una de alta resolución, que se cobra aparte.
 - Una alarma recién creada arranca en `INSUFFICIENT_DATA` hasta que llega el primer dato. Si después de unas horas sigue así, revisá en la consola de CloudWatch (región **US East (N. Virginia)**) → **Alarms** → **All alarms** → **Create alarm** → **Select metric** → **Billing** → **Total Estimated Charge** qué dimensiones muestra la métrica, y ajustá `--dimensions`.
@@ -159,7 +162,7 @@ La SCP de los projects solo permite lecturas de CloudWatch en `us-east-1` y no i
 
 ## Paso 4 · Spend limit (recomendado en C-paid)
 
-Configurá un *spend limit* para tu project: el mínimo es USD 20 por mes y, al alcanzarlo, AWS pausa el project en lugar de seguir acumulando cargos. Seguí la guía oficial de la nueva experiencia; no hay una API de lectura documentada para comprobarlo, así que se autodeclara y no da XP. **A validar en cuenta real.** <Source href="https://docs.aws.amazon.com/accounts/latest/reference/sign-up-for-aws.html" label="Compare sign-up options: spend limits" />
+Configurá un _spend limit_ para tu project: el mínimo es USD 20 por mes y, al alcanzarlo, AWS pausa el project en lugar de seguir acumulando cargos. Seguí la guía oficial de la nueva experiencia; no hay una API de lectura documentada para comprobarlo, así que se autodeclara y no da XP. **A validar en cuenta real.** <Source href="https://docs.aws.amazon.com/accounts/latest/reference/sign-up-for-aws.html" label="Compare sign-up options: spend limits" />
 
 </When>
 
@@ -167,15 +170,15 @@ Configurá un *spend limit* para tu project: el mínimo es USD 20 por mes y, al 
 
 Ejecutá el comando de verificación completo que te muestra esta página, por ejemplo `npx aws-quest verify n0-m10 --profile aws-quest`.
 
-| Check | Qué mira | Tu cuenta |
-| --- | --- | --- |
-| `budget-exists` | Presupuesto `COST`, `MONTHLY`, de USD 10 o menos | Todas |
-| `budget-gross` | El presupuesto excluye los créditos | Todas |
-| `budget-notification` | Alerta `ACTUAL` con umbral de 100 % o menos | Todas |
-| `budget-subscriber` | Al menos un destinatario por email | Todas |
+| Check                                                      | Qué mira                                                                             | Tu cuenta                                  |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------------ | ------------------------------------------ |
+| `budget-exists`                                            | Presupuesto `COST`, `MONTHLY`, de USD 10 o menos                                     | Todas                                      |
+| `budget-gross`                                             | El presupuesto excluye los créditos                                                  | Todas                                      |
+| `budget-notification`                                      | Alerta `ACTUAL` con umbral de 100 % o menos                                          | Todas                                      |
+| `budget-subscriber`                                        | Al menos un destinatario por email                                                   | Todas                                      |
 | `billing-metric`, `billing-alarm`, `billing-sns-confirmed` | Métrica `EstimatedCharges`, alarma hacia SNS y suscripción confirmada en `us-east-1` | A y B-paid (B-free: opcional; C: omitidos) |
-| `alarm-quota` (informativo) | Cuántas alarmas tenés frente a las 10 gratis | Todas |
-| `credit-activity` (opcional) | La actividad de crédito del presupuesto figura completada | B y C |
+| `alarm-quota` (informativo)                                | Cuántas alarmas tenés frente a las 10 gratis                                         | Todas                                      |
+| `credit-activity` (opcional)                               | La actividad de crédito del presupuesto figura completada                            | B y C                                      |
 
 Si pasan todos los checks que aplican a tu cuenta, incluidos los opcionales, ganás la insignia **Vigía del Tesoro**.
 
