@@ -13,6 +13,7 @@ Nombre de archivo: `NNNN-titulo-en-kebab-case.md`, numeración correlativa.
 | [0005](0005-curva-de-xp-y-nivel-global.md)             | Curva de XP y nivel global                           | Aceptado (CHECKPOINT 1)                             | 2026-11-11 |
 | [0006](0006-recibo-v2-y-conciliacion.md)               | Recibo v2, canal de ajustes y conciliación con curso | Aceptado                                            | 2026-11-11 |
 | [0007](0007-carga-de-cursos-en-la-cli.md)              | Carga de cursos en la CLI                            | Aceptado                                            | 2026-11-11 |
+| [0010](0010-cli-aws-quest.md)                          | CLI `aws-quest`: salida, errores, red y navegador    | Propuesto                                           | 2026-11-11 |
 
 > Nota: `docs/plan.md` reservaba el número 0004 para la curva de XP del motor (F1-05). Ese ADR pasa a ser el **0005**.
 
