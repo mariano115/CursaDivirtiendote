@@ -1,0 +1,14 @@
+{
+  // Compiles the fixture course for the end-to-end tests of the built binary
+  // (test/e2e/fixture-bin.mjs). Output goes under node_modules so nothing is committed or linted.
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["node"],
+    "rootDir": ".",
+    "outDir": "node_modules/.e2e",
+    "declaration": false,
+    "declarationMap": false,
+    "sourceMap": false
+  },
+  "include": ["test/fixtures"]
+}
