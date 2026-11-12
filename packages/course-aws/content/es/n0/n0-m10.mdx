@@ -1,0 +1,182 @@
+# Encender las Atalayas
+
+Llegó la hora de encender el fuego en las torres. Desde esta misión, cualquier moneda que salga del tesoro, sea dinero o crédito, va a hacer sonar una campana. Vas a crear:
+
+- el presupuesto **`aq-guardia`**: de costo, mensual, **USD 5**, **sin créditos**, con alertas `ACTUAL` al **20 %** y al **80 %** por email;
+- según tu cuenta, la alarma **`aq-billing-alarm`** en `us-east-1`, que avisa por el topic de SNS **`aq-billing`**.
+
+<Callout kind="cost" title="Costo: ninguno">
+
+- Monitorear con AWS Budgets es gratis; no vas a usar *budget actions* ni *Budget Reports*. <Source href="https://aws.amazon.com/aws-cost-management/aws-budgets/pricing/" label="AWS Budgets pricing" />
+- Una alarma estándar entra en las 10 alarmas gratis de CloudWatch, si no tenés otras diez: el check `alarm-quota` te lo cuenta. <Source href="https://aws.amazon.com/cloudwatch/pricing/" label="Amazon CloudWatch pricing" />
+- El email de SNS entra en su capa gratuita. **Nunca configures SMS.**
+
+</Callout>
+
+<When setting="account-kind" in={['B-free', 'B-paid', 'C-free', 'C-paid']}>
+
+<Callout kind="tip" title="USD 20 de crédito">
+
+En las cuentas creadas desde el 15/07/2025, crear un presupuesto es una de las actividades que dan USD 20 de crédito. El check opcional `credit-activity` lo comprueba. <Source href="https://aws.amazon.com/blogs/aws/aws-free-tier-update-new-customers-can-get-started-and-explore-aws-with-up-to-200-in-credits" label="AWS News Blog (15/07/2025)" />
+
+</Callout>
+
+</When>
+
+## Paso 1 · Crear el presupuesto de consumo bruto (todas las cuentas)
+
+El curso lo crea por CLI porque así el "sin créditos" queda explícito en el JSON. Usá tu perfil diario `reino`, en la carpeta de trabajo de `n0-m07`. Reemplazá `tu-email@example.com` por tu dirección real.
+
+```bash
+cd ~/aws-quest
+ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text --profile reino)
+
+cat > budget.json <<'EOF'
+{
+  "BudgetName": "aq-guardia",
+  "BudgetType": "COST",
+  "TimeUnit": "MONTHLY",
+  "BudgetLimit": { "Amount": "5", "Unit": "USD" },
+  "CostTypes": { "IncludeCredit": false }
+}
+EOF
+
+cat > notifications.json <<'EOF'
+[
+  {
+    "Notification": {
+      "NotificationType": "ACTUAL",
+      "ComparisonOperator": "GREATER_THAN",
+      "Threshold": 20,
+      "ThresholdType": "PERCENTAGE"
+    },
+    "Subscribers": [{ "SubscriptionType": "EMAIL", "Address": "tu-email@example.com" }]
+  },
+  {
+    "Notification": {
+      "NotificationType": "ACTUAL",
+      "ComparisonOperator": "GREATER_THAN",
+      "Threshold": 80,
+      "ThresholdType": "PERCENTAGE"
+    },
+    "Subscribers": [{ "SubscriptionType": "EMAIL", "Address": "tu-email@example.com" }]
+  }
+]
+EOF
+
+aws budgets create-budget \
+  --account-id "$ACCOUNT_ID" \
+  --budget file://budget.json \
+  --notifications-with-subscribers file://notifications.json \
+  --resource-tags Key=aws-quest:mission,Value=n0-m10 \
+  --region us-east-1 \
+  --profile reino
+```
+
+- La API de Budgets responde desde `us-east-1`; por eso el comando lleva `--region us-east-1`. <Source href="https://docs.aws.amazon.com/general/latest/gr/billing.html" label="Billing and Cost Management endpoints" />
+- `IncludeCredit: false` es la clave de la misión: el presupuesto mide consumo **bruto**. `CostTypes` figura como deprecado en la API, pero se sigue aceptando y es el formato del ejemplo oficial de `create-budget`. <Source href="https://docs.aws.amazon.com/cli/latest/reference/budgets/create-budget.html" label="AWS CLI Reference: budgets create-budget" /> <Source href="https://docs.aws.amazon.com/aws-cost-management/latest/APIReference/API_budgets_CostTypes.html" label="API Reference: CostTypes" />
+- Si el comando no imprime nada, salió bien.
+
+**Revisalo en la consola:** Billing and Cost Management → **Budgets** → `aq-guardia`. <Source href="https://docs.aws.amazon.com/cost-management/latest/userguide/create-cost-budget.html" label="Creating a cost budget" />
+
+## Paso 2 · Verificar tu email en AWS Budgets
+
+AWS Budgets solo avisa a direcciones verificadas. Vas a recibir un correo desde una dirección `@aws.com`: abrí el link e iniciá sesión en tu cuenta con `reino-admin` (o tu Builder ID en C). En el detalle de `aq-guardia`, el destinatario tiene que pasar de **Pending** a **Active**. Si no llega, revisá el spam y usá **Resend verification**: el link vence a las 12 horas. <Source href="https://docs.aws.amazon.com/cost-management/latest/userguide/budgets-email-recipients.html" label="Adding email recipients to a budget notification" />
+
+El verificador no puede leer ese estado: por eso es una autodeclaración de la misión.
+
+<When setting="account-kind" in={['A', 'B-free', 'B-paid']}>
+
+## Paso 3 · Alarma de facturación en us-east-1
+
+<When setting="account-kind" in={['B-free']}>
+
+<Callout kind="note" title="En tu cuenta B-free este paso es opcional">
+
+En el Free plan no hay factura posible: el presupuesto ya vigila tus créditos. Hacelo si querés practicar con CloudWatch y SNS; los checks de alarma te aparecen como opcionales.
+
+</Callout>
+
+</When>
+
+**3.1 Activar las alertas de facturación** (en la consola, una sola vez y sin vuelta atrás): Billing and Cost Management → **Billing Preferences** → **Alert preferences** → **Edit** → marcá **Receive CloudWatch Billing Alerts** → **Save preferences**. La métrica tarda unos 15 minutos en aparecer. Necesitás el acceso de IAM a la facturación que activaste como root en `n0-m07`. <Source href="https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/monitor_estimated_charges_with_cloudwatch.html#turning_on_billing_metrics" label="Enabling billing alerts" />
+
+**3.2 Crear el topic de SNS y suscribir tu email**, siempre en `us-east-1`:
+
+```bash
+TOPIC_ARN=$(aws sns create-topic \
+  --name aq-billing \
+  --tags Key=aws-quest:mission,Value=n0-m10 \
+  --query TopicArn --output text \
+  --region us-east-1 --profile reino)
+
+aws sns subscribe \
+  --topic-arn "$TOPIC_ARN" \
+  --protocol email \
+  --notification-endpoint tu-email@example.com \
+  --region us-east-1 --profile reino
+```
+
+Te llega un correo con el asunto **AWS Notification - Subscription Confirmation**: elegí **Confirm subscription**. Mientras no lo confirmes, la suscripción figura como `PendingConfirmation`. <Source href="https://docs.aws.amazon.com/cli/latest/reference/sns/subscribe.html" label="AWS CLI Reference: sns subscribe" />
+
+**3.3 Crear la alarma** sobre `AWS/Billing` `EstimatedCharges`, con la configuración de la guía de CloudWatch (estadística `Maximum`, período de 6 horas, 1 de 1 punto de datos) y umbral de USD 5:
+
+```bash
+aws cloudwatch put-metric-alarm \
+  --alarm-name aq-billing-alarm \
+  --alarm-description "aws-quest n0-m10: cargo estimado mayor a USD 5" \
+  --namespace AWS/Billing \
+  --metric-name EstimatedCharges \
+  --dimensions Name=Currency,Value=USD \
+  --statistic Maximum \
+  --period 21600 \
+  --evaluation-periods 1 \
+  --threshold 5 \
+  --comparison-operator GreaterThanThreshold \
+  --alarm-actions "$TOPIC_ARN" \
+  --tags Key=aws-quest:mission,Value=n0-m10 \
+  --region us-east-1 --profile reino
+```
+
+<Source href="https://docs.aws.amazon.com/cli/latest/reference/cloudwatch/put-metric-alarm.html" label="AWS CLI Reference: cloudwatch put-metric-alarm" />
+
+- **No uses períodos de 10, 20 o 30 segundos**: convierten la alarma en una de alta resolución, que se cobra aparte.
+- Una alarma recién creada arranca en `INSUFFICIENT_DATA` hasta que llega el primer dato. Si después de unas horas sigue así, revisá en la consola de CloudWatch (región **US East (N. Virginia)**) → **Alarms** → **All alarms** → **Create alarm** → **Select metric** → **Billing** → **Total Estimated Charge** qué dimensiones muestra la métrica, y ajustá `--dimensions`.
+
+**Alternativa por consola:** CloudWatch en **US East (N. Virginia)** → **Alarms** → **All alarms** → **Create alarm** → **Select metric** → **Billing** → **Total Estimated Charge** → `EstimatedCharges` → **Statistic** `Maximum`, **Period** `6 hours`, **Static**, **Greater**, `5` → en **Notification**, el topic `aq-billing` → nombre `aq-billing-alarm`. <Source href="https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/monitor_estimated_charges_with_cloudwatch.html#creating_billing_alarm_with_wizard" label="Create a billing alarm" />
+
+</When>
+
+<When setting="account-kind" in={['C-free', 'C-paid']}>
+
+## Paso 3 · Sin alarma clásica en tu cuenta C
+
+La SCP de los projects solo permite lecturas de CloudWatch en `us-east-1` y no incluye SNS, así que la alarma de facturación probablemente no se pueda crear. Los checks de alarma quedan omitidos. Es una inferencia de la SCP publicada: **a validar en cuenta real**. <Source href="https://docs.aws.amazon.com/accounts/latest/reference/scps-and-rcps-for-projects.html" label="SCPs de los projects" />
+
+</When>
+
+<When setting="account-kind" in={['C-paid']}>
+
+## Paso 4 · Spend limit (recomendado en C-paid)
+
+Configurá un *spend limit* para tu project: el mínimo es USD 20 por mes y, al alcanzarlo, AWS pausa el project en lugar de seguir acumulando cargos. Seguí la guía oficial de la nueva experiencia; no hay una API de lectura documentada para comprobarlo, así que se autodeclara y no da XP. **A validar en cuenta real.** <Source href="https://docs.aws.amazon.com/accounts/latest/reference/sign-up-for-aws.html" label="Compare sign-up options: spend limits" />
+
+</When>
+
+## Verificar
+
+Ejecutá el comando de verificación completo que te muestra esta página, por ejemplo `npx aws-quest verify n0-m10 --profile aws-quest`.
+
+| Check | Qué mira | Tu cuenta |
+| --- | --- | --- |
+| `budget-exists` | Presupuesto `COST`, `MONTHLY`, de USD 10 o menos | Todas |
+| `budget-gross` | El presupuesto excluye los créditos | Todas |
+| `budget-notification` | Alerta `ACTUAL` con umbral de 100 % o menos | Todas |
+| `budget-subscriber` | Al menos un destinatario por email | Todas |
+| `billing-metric`, `billing-alarm`, `billing-sns-confirmed` | Métrica `EstimatedCharges`, alarma hacia SNS y suscripción confirmada en `us-east-1` | A y B-paid (B-free: opcional; C: omitidos) |
+| `alarm-quota` (informativo) | Cuántas alarmas tenés frente a las 10 gratis | Todas |
+| `credit-activity` (opcional) | La actividad de crédito del presupuesto figura completada | B y C |
+
+Si pasan todos los checks que aplican a tu cuenta, incluidos los opcionales, ganás la insignia **Vigía del Tesoro**.
+
+**Limpieza: no se borra.** El presupuesto y la alarma protegen todo el curso. Esta misión no tiene bonus de limpieza.

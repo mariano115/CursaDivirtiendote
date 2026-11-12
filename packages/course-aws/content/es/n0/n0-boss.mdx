@@ -1,0 +1,65 @@
+# El Gólem de la Factura Sin Fondo
+
+Al pie de las murallas se levanta una figura hecha de facturas impagas. Cada recurso olvidado le suma una piedra; cada llave suelta, un brazo. No se lo vence con espadas: se lo vence **demostrando** que el reino está sellado.
+
+> El Gólem ronda la cuenta. Demostrá que tu reino está sellado: la puerta del rey con MFA y sin llaves, ninguna llave eterna en manos de tus súbditos, las atalayas encendidas y un vigía que mira pero no toca.
+
+<Callout kind="cost" title="Costo: ninguno">
+
+El jefe no crea nada. El verificador solo hace lecturas con el perfil `aws-quest` sobre lo que configuraste en el nivel.
+
+</Callout>
+
+## Antes de invocarlo
+
+Repasá esta lista. Cada punto viene de una misión anterior:
+
+1. `aws sts get-caller-identity --profile aws-quest` devuelve `assumed-role/aq-verifier/...` (o `user/aq-verifier` en la variante C) y la región del perfil es `{{REGION}}` (`n0-m07`).
+2. La única política del vigía es `aq-verifier-readonly-n0`, sin políticas inline (`n0-m07`).
+3. Ningún usuario IAM tiene access keys activas, salvo `aq-verifier` en la variante C (`n0-m08`).
+4. El presupuesto `aq-guardia` existe, excluye créditos, tiene alertas `ACTUAL` y tu email está verificado (`n0-m10`).
+
+<When setting="account-kind" notIn={['C-free', 'C-paid']}>
+
+5. El root tiene MFA y ninguna access key, y todo usuario con consola tiene MFA (`n0-m08`).
+
+</When>
+
+<When setting="account-kind" in={['A', 'B-paid']}>
+
+6. La alarma `aq-billing-alarm` existe en `us-east-1` y la suscripción de email del topic `aq-billing` está confirmada (`n0-m10`). En tu cuenta es obligatoria: puede facturar.
+
+</When>
+
+## La batalla
+
+Ejecutá el comando de verificación completo que te muestra esta página, por ejemplo:
+
+```bash
+npx aws-quest verify n0-boss --profile aws-quest
+```
+
+| Golpe | Check | Qué demuestra |
+| --- | --- | --- |
+| El vigía no es la corona | `caller-not-root`, `caller-is-verifier` | El perfil usa `aq-verifier`, nunca el root |
+| El vigía no toca | `cannot-write` | El simulador de IAM niega escrituras como `iam:CreateUser` o `s3:DeleteBucket` |
+| La puerta del rey | `root-mfa`, `root-no-keys` | MFA en el root y ninguna access key de root (en C, `root-mfa` se omite) |
+| Sin llaves eternas | `no-long-lived-keys` | Ningún usuario con access keys activas, salvo el vigía de la variante C |
+| Guardias con segundo factor | `console-users-mfa` | Todo usuario con consola tiene MFA (en C, se omite) |
+| Las atalayas | `budget-exists`, `budget-gross`, `budget-notification`, `budget-subscriber` | Presupuesto mensual de USD 10 o menos, sin créditos, con alerta real y destinatario |
+| El fuego de us-east-1 | `billing-alarm`, `billing-sns-confirmed` | Alarma de facturación con email confirmado (solo A y B-paid) |
+| El mapa correcto | `region-matches` | El perfil `aws-quest` apunta a tu región del curso |
+
+## Si el Gólem resiste
+
+| Check en rojo | Qué revisar |
+| --- | --- |
+| `caller-is-verifier` | Que usaste `--profile aws-quest` y que `role_arn` apunta a `aq-verifier` (`aws configure list --profile aws-quest`) |
+| `cannot-write` | Que el rol no tenga otra política adjunta además de `aq-verifier-readonly-n0` |
+| `no-long-lived-keys` | `aws iam list-access-keys --user-name <usuario> --profile reino` para cada usuario |
+| `budget-gross` | Que `aq-guardia` se creó con `"IncludeCredit": false`; si no, recrealo con el paso 1 de `n0-m10` |
+| `region-matches` | Variables `AWS_REGION` o `AWS_DEFAULT_REGION` que pisen la región del perfil |
+
+Al vencerlo ganás el rango **Escudero**, la insignia **Guardián de las Murallas** y el camino hacia la Bóveda.
+
+**Limpieza:** no aplica. Todo lo que el jefe audita sigue protegiendo tu cuenta durante el resto del curso.
