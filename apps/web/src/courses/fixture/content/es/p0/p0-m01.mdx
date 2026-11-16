@@ -1,0 +1,61 @@
+## Harina, agua y tiempo
+
+La **masa madre** es una mezcla de harina y agua donde viven levaduras salvajes. Si la alimentás todos los días, hace crecer cualquier pan del reino.
+
+En la panadería de {{CIUDAD}} se la cuida con el comando `horno`:
+
+```bash
+# Alimentar la masa madre de {{CIUDAD}}
+horno alimentar --ciudad {{CIUDAD}} --harina 100
+```
+
+<ExamTip title="proporciones">
+  La receta clásica usa **una parte de masa madre, dos de agua y tres de harina**.
+</ExamTip>
+
+### Del saco a la mesa
+
+```mermaid
+flowchart LR
+  A[Harina] --> B[Amasar]
+  B --> C[Leudar]
+  C --> D[Hornear]
+```
+
+| Paso    | Tiempo     | Qué mirar               |
+| ------- | ---------- | ----------------------- |
+| Amasar  | 10 minutos | Que la masa no se pegue |
+| Leudar  | 2 horas    | Que duplique su tamaño  |
+| Hornear | 40 minutos | Corteza dorada          |
+
+<When setting="oven-kind" in={['wood']}>
+
+Tu horno es **de leña**: encendelo una hora antes, porque tarda en tomar temperatura.
+
+</When>
+
+<When setting="oven-kind" notIn={['wood']}>
+
+Tu horno **no es de leña**: con quince minutos de precalentado alcanza.
+
+</When>
+
+<Callout kind="cost" title="harina">
+  Una hogaza gasta menos de una moneda de harina. Igual, no dejes el horno encendido.
+</Callout>
+
+<Callout kind="warning">Nunca abras el horno durante los primeros veinte minutos.</Callout>
+
+<HorrorStory
+  title="El obrador que no apagó el horno"
+  source="https://example.org/cronicas/horno-encendido"
+  sourceLabel="Crónicas del reino"
+>
+  Un aprendiz dejó el horno grande encendido todo un fin de semana. El lunes no quedaba leña para
+  el invierno.
+</HorrorStory>
+
+<Source href="https://example.org/manual/masa-madre" label="Manual del panadero, capítulo 1" />
+
+- [x] Sabés qué es la masa madre
+- [ ] Elegiste tu horno (más abajo)
