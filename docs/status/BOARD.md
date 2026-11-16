@@ -1,18 +1,17 @@
 # Tablero
 
-Fase actual: **F1 — Fundaciones** · esperando CHECKPOINT 1. Detalle de tareas en [`../plan.md`](../plan.md).
+Fase actual: **F2 — Rebanada vertical (N0)**, en pausa a la espera del visto bueno del plan atómico. El detalle y el estado de cada tarea de esta fase están en [`../plan-f2-atomic.md`](../plan-f2-atomic.md).
 
 | ID | Tarea | Agente | Estado | Entregable |
 |---|---|---|---|---|
-| F0-01…04 | Capa gratuita, temario, plan, revisión cruzada | varios | terminado | `docs/free-tier.md`, `docs/syllabus-aws.md`, `docs/plan.md` |
-| CP0 | Aprobación de plan y temario | usuario | terminado | Aprobado el 2026-11-10 |
-| F1-01 | Monorepo y tooling | `architect` | terminado | commit `e55862c` |
-| F1-02 | `CLAUDE.md`, arquitectura, ADR 0001–0004, 0006, 0007 | `architect` | terminado | `docs/adr/` |
-| F1-03 | Definiciones de subagentes | `docs-writer` | terminado | `.claude/agents/`, `docs/agents.md` |
-| F1-04 | `packages/course-sdk` | `architect` | terminado | commits `e55862c`, `621b3ce` (correcciones de la revisión) |
-| F1-05 | `packages/engine` + ADR 0005 | `engine-dev` | terminado | revisado por `qa-reviewer`: 4 importantes y 6 menores, corregidos |
-| F1-06 | Direcciones visuales | `ui-dev` | terminado | `docs/design/directions/index.html` |
-| F1-07 | Revisión de F1 | `qa-reviewer` | terminado | `course-sdk`: 3 bloqueantes y 9 importantes; `engine`: 4 importantes. Todos corregidos |
-| CP1 | Aprobación de contratos y elección visual | usuario | pendiente | — |
+| F0 | Descubrimiento y plan | varios | terminado | `docs/free-tier.md`, `docs/syllabus-aws.md`, `docs/plan.md` |
+| CP0 | Aprobación de plan y temario | usuario | terminado | 2026-11-10 |
+| F1 | Fundaciones: monorepo, `course-sdk`, `engine`, subagentes, direcciones visuales | varios | terminado | fusionado en `main` (`f86f9f7`) |
+| CP1 | Aprobación de contratos y elección visual | usuario | terminado | 2026-11-11, ver [`DECISIONS.md`](DECISIONS.md) |
+| F2-04 | CLI `aws-quest` | `aws-verifier-dev` (Opus) | en revisión | integrada; falta Q-03 |
+| F2-06 | Contenido del nivel 0 (`course-aws`) | `aws-content-author` (Opus) | en revisión | integrado; faltan Q-01 y Q-02 |
+| F2-01…03, 05 | Design system y web | `ui-dev` (Fable) | interrumpida | rama `worktree-agent-aac2af172ced18031`; se retoma como tareas W-01 a W-18 |
+| F2-07 | Verificadores reales de N0 | — | pendiente | tareas V-01 a V-07 |
+| CP2 | Demo de N0 | usuario | pendiente | — |
 
-Estados: pendiente · en curso · en revisión · terminado · bloqueado.
+Estados: pendiente · en curso · en revisión · terminado · bloqueado · interrumpida.
