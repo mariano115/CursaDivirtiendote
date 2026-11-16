@@ -1,0 +1,117 @@
+# Sellar la Puerta del Rey
+
+La corona ya tiene su cerrojo y el vigía ya recorre las murallas. Ahora lo usás para auditar la puerta del rey: que el root tenga MFA y ninguna llave, que todo usuario con consola tenga segundo factor y que nadie guarde llaves eternas en el bolsillo.
+
+<Callout kind="cost" title="Costo: ninguno">
+
+MFA, usuarios y políticas de contraseñas de IAM no tienen costo. <Source href="https://aws.amazon.com/iam/faqs/" label="IAM FAQ" />
+
+</Callout>
+
+Todos los comandos de diagnóstico de esta misión son de lectura y usan tu perfil diario `reino`. Los que **cambian** algo están marcados.
+
+<When setting="account-kind" notIn={['C-free', 'C-paid']}>
+
+## Paso 1 · Revisar la puerta del rey
+
+```bash
+aws iam get-account-summary \
+  --query 'SummaryMap.[AccountMFAEnabled,AccountAccessKeysPresent]' \
+  --profile reino
+```
+
+La respuesta esperada es `[1, 0]`: el root tiene MFA y no tiene access keys. <Source href="https://docs.aws.amazon.com/IAM/latest/APIReference/API_GetAccountSummary.html" label="API Reference: GetAccountSummary" />
+
+- **Si el primer valor es `0`**, iniciá sesión como root → menú de tu cuenta → **Security credentials** → sección **Multi-factor authentication (MFA)** → **Assign MFA device**. Preferí una passkey o llave de seguridad; si usás una app, escaneá el QR e ingresá dos códigos seguidos. <Source href="https://docs.aws.amazon.com/IAM/latest/UserGuide/enable-virt-mfa-for-root.html" label="Enable a virtual MFA device for the root user" />
+- **Si el segundo valor es `1`** (cambia algo), iniciá sesión como root → **Security credentials** → sección **Access keys** → desactivá y borrá cada access key del root. Si algún script la usaba, migralo a `aws login` o a un rol antes de borrarla. <Source href="https://docs.aws.amazon.com/IAM/latest/UserGuide/root-user-best-practices.html#ru-bp-access" label="Don't create access keys for the root user" />
+
+Cerrá la sesión de root en cuanto termines.
+
+## Paso 2 · MFA en todo usuario con consola
+
+Listá los usuarios IAM y, para cada uno, si tiene contraseña de consola y dispositivos MFA:
+
+```bash
+aws iam list-users --query 'Users[].UserName' --output text --profile reino
+aws iam get-login-profile --user-name reino-admin --profile reino
+aws iam list-mfa-devices --user-name reino-admin --profile reino
+```
+
+- `get-login-profile` responde `NoSuchEntity` si el usuario **no** tiene consola: entonces no necesita MFA de consola.
+- Si un usuario tiene consola y `list-mfa-devices` devuelve una lista vacía, asignale un MFA desde IAM → **Users** → el usuario → **Security credentials** → **Assign MFA device**.
+
+</When>
+
+<When setting="account-kind" in={['C-free', 'C-paid']}>
+
+## En tu cuenta C
+
+No hay usuario root, y la SCP de los projects deniega `iam:*LoginProfile*`, así que tampoco hay usuarios IAM con consola. Los checks `root-mfa` y `console-users-mfa` quedan **omitidos**. Lo que sí podés controlar es el MFA de tu AWS Builder ID, desde la configuración de tu perfil de Builder ID: el verificador no lo puede leer, así que lo autodeclarás. <Source href="https://docs.aws.amazon.com/accounts/latest/reference/scps-and-rcps-for-projects.html" label="SCPs de los projects" />
+
+<Callout kind="warning" title="A validar en cuenta real">
+
+El curso todavía no comprobó qué valor de `AccountMFAEnabled` devuelve una cuenta sin root ni si `GetLoginProfile` responde `AccessDenied` por la SCP. Si el verificador muestra algo distinto de lo esperado, avisanos.
+
+</Callout>
+
+</When>
+
+## Paso 3 · Ninguna llave eterna
+
+Para cada usuario IAM, buscá access keys activas:
+
+```bash
+aws iam list-access-keys --user-name reino-admin --profile reino
+```
+
+La lista tiene que estar vacía. La única excepción permitida es el usuario `aq-verifier` de la variante C, que solo puede leer. <Source href="https://docs.aws.amazon.com/cli/latest/reference/iam/list-access-keys.html" label="AWS CLI Reference: iam list-access-keys" />
+
+Si encontrás una access key (cambia algo):
+
+1. Buscá dónde se usa: en IAM → **Users** → el usuario → **Security credentials**, la consola muestra cuándo se usó cada access key por última vez.
+2. Reemplazá ese uso por `aws login` (personas) o por un rol (servicios).
+3. Desactivala primero y borrala después de comprobar que nada se rompió:
+
+```bash
+aws iam update-access-key --user-name reino-admin --access-key-id AKIAIOSFODNN7EXAMPLE --status Inactive --profile reino
+aws iam delete-access-key --user-name reino-admin --access-key-id AKIAIOSFODNN7EXAMPLE --profile reino
+```
+
+`AKIAIOSFODNN7EXAMPLE` es el ID de ejemplo de la documentación de AWS: reemplazalo por el que te mostró `list-access-keys`.
+
+<When setting="account-kind" notIn={['C-free', 'C-paid']}>
+
+## Paso 4 (opcional) · Política de contraseñas
+
+Una política de contraseñas de la cuenta se aplica a las contraseñas **nuevas** de los usuarios IAM, no a las existentes ni a la del root. El check opcional `password-policy` pide 14 caracteres o más. Este comando cambia la configuración de la cuenta, y **reemplaza la política entera**: cada opción que no incluyas vuelve a su valor por defecto. <Source href="https://docs.aws.amazon.com/cli/latest/reference/iam/update-account-password-policy.html" label="AWS CLI Reference: iam update-account-password-policy" />
+
+```bash
+aws iam update-account-password-policy \
+  --minimum-password-length 14 \
+  --require-symbols \
+  --require-numbers \
+  --require-uppercase-characters \
+  --require-lowercase-characters \
+  --allow-users-to-change-password \
+  --profile reino
+```
+
+</When>
+
+## Paso 5 · Verificar
+
+Ejecutá el comando de verificación completo que te muestra esta página, por ejemplo `npx aws-quest verify n0-m08 --profile aws-quest`.
+
+| Check                        | Qué mira                                                       | Tu cuenta             |
+| ---------------------------- | -------------------------------------------------------------- | --------------------- |
+| `root-mfa`                   | `AccountMFAEnabled` vale 1                                     | A y B (en C, omitido) |
+| `root-no-keys`               | `AccountAccessKeysPresent` vale 0                              | Todas                 |
+| `console-users-mfa`          | Todo usuario con login profile tiene MFA                       | A y B (en C, omitido) |
+| `no-long-lived-keys`         | Ningún usuario, salvo `aq-verifier`, tiene access keys activas | Todas                 |
+| `password-policy` (opcional) | Longitud mínima de 14 o más                                    | A y B                 |
+
+Dos cosas no se pueden comprobar con lecturas: que no entres como root para el trabajo diario y, en las cuentas C, el MFA de tu Builder ID. Para eso están las autodeclaraciones de la misión; no dan XP, pero son un compromiso con vos.
+
+Si `no-long-lived-keys` queda en verde, ganás la insignia **Sin Llaves Eternas**.
+
+**Limpieza:** no aplica. La configuración de seguridad es permanente.

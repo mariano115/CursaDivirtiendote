@@ -1,0 +1,46 @@
+{
+  "name": "@reino/course-aws",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Course \"AWS para programadores\" for Reino de la Nube: manifest, content (MDX), verifier specs and the verifier runtime loaded by the CLI.",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./runtime": {
+      "types": "./dist/verifiers/runtime.d.ts",
+      "default": "./dist/verifiers/runtime.js"
+    },
+    "./content/*": "./content/*",
+    "./policies/*": "./policies/*",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "content",
+    "policies"
+  ],
+  "reinoCourse": {
+    "manifest": "./dist/manifest.js",
+    "verifiers": "./dist/verifiers/specs.js",
+    "runtime": "./dist/verifiers/runtime.js"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "dev": "tsc -p tsconfig.build.json --watch --preserveWatchOutput",
+    "lint": "eslint .",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@reino/course-sdk": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.0"
+  }
+}

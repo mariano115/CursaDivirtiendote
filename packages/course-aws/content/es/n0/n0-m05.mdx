@@ -1,0 +1,127 @@
+# El Mapa y el Mensajero
+
+Un reino grande no se gobierna desde una sola torre. Tiene provincias con sus propios graneros, y un mensajero que lleva las órdenes a la provincia correcta con el sello correcto. En AWS las provincias son las **regiones** y el mensajero es la **AWS CLI**.
+
+## Regiones y zonas de disponibilidad
+
+- Una **región** es un área geográfica con su propia infraestructura y un código como `us-east-2` (Ohio) o `eu-north-1` (Estocolmo). <Source href="https://docs.aws.amazon.com/global-infrastructure/latest/regions/aws-regions.html" label="AWS Regions" />
+- Cada región tiene varias **zonas de disponibilidad** (AZ): centros de datos aislados entre sí, para que una falla en una no tire abajo a las demás.
+- La mayoría de los servicios son **regionales**: una función Lambda o un bucket de S3 viven en una región. Si consultás otra región, no los ves.
+- Unos pocos servicios son **globales**: sus recursos no pertenecen a una región. **IAM** y **CloudFront** son globales, con su plano de control en `us-east-1`. <Source href="https://docs.aws.amazon.com/whitepapers/latest/aws-fault-isolation-boundaries/global-services.html" label="AWS Fault Isolation Boundaries: global services" />
+- Las APIs de **AWS Budgets** y del **Free Tier** tienen su endpoint en `us-east-1`. <Source href="https://docs.aws.amazon.com/general/latest/gr/billing.html" label="Billing and Cost Management endpoints" />
+
+### La región del curso
+
+El curso **no fija la región**: cada comando usa la que declaraste en tu perfil del curso, hoy `{{REGION}}`. El valor por defecto recomendado es `us-east-2`, porque es la que AWS asigna a las cuentas de la nueva experiencia de toda América; así el mismo material sirve para todos. <Source href="https://docs.aws.amazon.com/accounts/latest/reference/project-regions.html" label="Regiones de los projects" />
+
+Hay dos excepciones que el contenido siempre nombra:
+
+- La **alarma de facturación** y su topic de SNS van en **`us-east-1`**, porque la métrica `EstimatedCharges` solo existe ahí. Lo vas a ver en `n0-m09`.
+- Los servicios globales y de facturación responden desde `us-east-1`, pero eso lo resuelve el verificador: vos no tenés que cambiar nada.
+
+<When setting="account-kind" in={['C-free', 'C-paid']}>
+
+<Callout kind="warning" title="Tu región es fija">
+
+En la nueva experiencia, AWS elige la región según el país de tu dirección de contacto y **no se puede cambiar**: América va a `us-east-2`, Europa y África a `eu-north-1`, Asia-Pacífico a `ap-southeast-2`. Una SCP solo permite operar en esa región y, para servicios globales, en `us-east-1` y `us-west-2`. Asegurate de haber declarado tu región asignada. <Source href="https://docs.aws.amazon.com/accounts/latest/reference/scps-and-rcps-for-projects.html" label="SCPs de los projects" />
+
+</Callout>
+
+</When>
+
+## AWS CLI v2
+
+La AWS CLI es un único binario que habla con casi todas las APIs de AWS. El curso usa la **versión 2**, en **2.32.0 o posterior**, porque desde esa versión existe `aws login`. <Source href="https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-sign-in.html" label="Prerrequisitos de aws login" />
+
+```bash
+aws --version
+# aws-cli/2.32.0 Python/3.13.7 Linux/6.8.0 exe/x86_64.ubuntu.24
+```
+
+Si ves `aws-cli/1.x`, tenés la versión 1: instalá la 2 con la guía oficial. <Source href="https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html" label="Installing or updating the AWS CLI" />
+
+Todo comando sigue la misma forma: `aws <servicio> <operación> [opciones]`. La operación es el nombre de la API en kebab-case: `GetCallerIdentity` se escribe `get-caller-identity`.
+
+| Opción global | Para qué sirve                                                    |
+| ------------- | ----------------------------------------------------------------- |
+| `--region`    | Región de esta llamada; pisa la del perfil                        |
+| `--profile`   | Perfil de `~/.aws/config` que aporta credenciales y configuración |
+| `--output`    | Formato: `json`, `text`, `table`, `yaml`                          |
+| `--query`     | Filtro JMESPath que se aplica en tu máquina sobre la respuesta    |
+
+<Source
+  href="https://docs.aws.amazon.com/cli/latest/reference/iam/create-policy.html"
+  label="AWS CLI Reference: opciones globales"
+/>
+
+`--query` evita pipelines frágiles. Por ejemplo, para obtener solo el número de cuenta:
+
+```bash
+aws sts get-caller-identity --query Account --output text --profile reino
+# 123456789012
+```
+
+Algunas operaciones de EC2 aceptan además `--dry-run`: comprueban si tenés permiso sin ejecutar la acción y responden `DryRunOperation` si lo tenés. Lo vas a usar en la Forja (N2). <Source href="https://docs.aws.amazon.com/cli/latest/reference/ec2/run-instances.html" label="AWS CLI Reference: ec2 run-instances" />
+
+## Perfiles: `config` y `credentials`
+
+La CLI guarda su configuración en dos archivos de tu carpeta personal:
+
+- **`~/.aws/config`**: región, formato de salida, roles a asumir, sesiones de `aws login`. Las secciones se escriben `[profile nombre]` (salvo `[default]`).
+- **`~/.aws/credentials`**: access keys de larga duración, si las hubiera. Las secciones se escriben `[nombre]`, **sin** la palabra `profile`.
+
+<Source
+  href="https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-files.html"
+  label="Configuration and credential file settings"
+/>
+
+Para no repetir `--profile` en cada comando, podés exportar `AWS_PROFILE`; `--profile` igual la pisa. Y si una opción aparece en varios lugares, gana el primero de esta lista: <Source href="https://docs.aws.amazon.com/cli/latest/userguide/cli-chap-authentication.html#cli-chap-authentication-precedence" label="Configuration and credential precedence" />
+
+1. opciones de la línea de comandos (`--region`, `--profile`, `--output`);
+2. variables de entorno (`AWS_PROFILE`, `AWS_REGION`, `AWS_ACCESS_KEY_ID`...);
+3. rol asumido, rol con identidad web e IAM Identity Center;
+4. archivo `credentials`;
+5. proceso externo (`credential_process`);
+6. archivo `config`;
+7. credenciales del contenedor y del perfil de instancia de EC2.
+
+La lista oficial de precedencia todavía no menciona `aws login`; en la práctica, la sesión de login vive en `~/.aws/config` como `login_session`.
+
+## Tres formas de conseguir credenciales, de mejor a peor
+
+1. **`aws login`**: credenciales temporales a partir de tu sesión de la consola. Es la opción recomendada por la guía de la CLI para root, usuarios IAM o federación con IAM. <Source href="https://docs.aws.amazon.com/cli/latest/userguide/cli-chap-authentication.html" label="Authentication and access credentials" />
+2. **Un rol asumido**: un perfil con `role_arn` y `source_profile` toma las credenciales de otro perfil, llama a `sts:AssumeRole` y usa las credenciales temporales del rol. Así funciona el perfil del verificador. <Source href="https://docs.aws.amazon.com/sdkref/latest/guide/feature-assume-role-credentials.html" label="Assume role credential provider" />
+3. **Access keys de un usuario IAM**: solo cuando no hay alternativa, como la variante del verificador en cuentas C. Nunca en un repositorio, nunca en una imagen, nunca del root.
+
+## El perfil `aws-quest`
+
+El verificador del curso, `aws-quest`, es una CLI que corre en tu máquina y **solo lee**. Usa un perfil exclusivo, también llamado `aws-quest`, que asume el rol `aq-verifier`, de solo lectura:
+
+```ini
+[profile reino]
+login_session = arn:aws:iam::123456789012:user/reino-admin
+region = {{REGION}}
+
+[profile aws-quest]
+role_arn = arn:aws:iam::123456789012:role/aq-verifier
+source_profile = reino
+region = {{REGION}}
+```
+
+```mermaid
+flowchart LR
+  cmd([aws-quest verify --profile aws-quest]) --> prof[perfil aws-quest]
+  prof -->|source_profile| reino[perfil reino: sesión de aws login]
+  reino -->|sts:AssumeRole| role[rol aq-verifier]
+  role -->|credenciales temporales de solo lectura| api[APIs de lectura de AWS]
+```
+
+- Es **exclusivo** para verificar: si alguna vez se filtrara, solo permitiría leer metadatos de configuración.
+- La región del perfil tiene que coincidir con la del curso: el check `region-matches` lo compara.
+- `aws-quest` usa las credenciales solo para llamar a las APIs de lectura de AWS desde tu máquina. No las envía a ningún otro lado: el recibo que lleva a la web contiene los resultados de los checks y, como mucho, un hash de tu número de cuenta; nunca credenciales.
+
+<ExamTip title="Credenciales y perfiles en DVA-C02">
+
+Developer Associate evalúa cómo se configuran credenciales y perfiles en la CLI y los SDK, y en qué **orden** se buscan: una variable de entorno pisa al archivo de configuración, y una opción del comando pisa a ambas. Si un comando "usa la región equivocada", lo primero es `aws configure list`.
+
+</ExamTip>

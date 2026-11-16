@@ -1,0 +1,150 @@
+# Los Sellos del Reino
+
+En el reino nadie entra al castillo por ser simpático. Cada puerta pide un **sello** que dice quién lo lleva y qué puede abrir. IAM (AWS Identity and Access Management) es la cancillería que emite esos sellos y el guardia que los revisa en **cada** llamada a la API. IAM se ofrece sin cargo adicional, así que podés practicar todo lo de esta lección sin gastar. <Source href="https://aws.amazon.com/iam/faqs/" label="IAM FAQ" />
+
+## Identidades: usuario, grupo y rol
+
+| Concepto | Qué es                                                                                          | Credenciales                                               |
+| -------- | ----------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| Usuario  | Una identidad para una persona o una aplicación                                                 | De **larga duración**: contraseña de consola y access keys |
+| Grupo    | Un conjunto de usuarios que comparten políticas. **No es una identidad**: no puede autenticarse | Ninguna                                                    |
+| Rol      | Una identidad que **se asume** cuando hace falta, por una persona, un servicio u otra cuenta    | **Temporales**, emitidas por AWS STS (`AssumeRole`)        |
+
+Un rol no tiene contraseña ni access keys propias: quien lo asume recibe credenciales que vencen. Por eso AWS recomienda que las personas y las cargas de trabajo usen credenciales temporales siempre que se pueda, y que las instancias EC2 o las funciones Lambda usen roles en lugar de llaves guardadas en el código. <Source href="https://docs.aws.amazon.com/IAM/latest/UserGuide/root-user-best-practices.html" label="IAM: usar credenciales temporales" />
+
+<When setting="account-kind" in={['C-free', 'C-paid']}>
+
+<Callout kind="note" title="En tu cuenta C">
+
+Una política de control de servicios (SCP) administrada por AWS **bloquea los grupos IAM** y deniega `iam:*LoginProfile*`, es decir, las contraseñas de consola. Podés crear usuarios y roles, pero solo para acceso programático. Por eso, en este curso, toda política se adjunta **directamente** al rol o al usuario. <Source href="https://docs.aws.amazon.com/accounts/latest/reference/scps-and-rcps-for-projects.html" label="SCPs y RCPs de los projects" />
+
+</Callout>
+
+</When>
+
+## Anatomía de una política
+
+Una política es un documento JSON con uno o más `Statement`. Cada statement responde cuatro preguntas:
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "LeerLogsDeMiApp",
+      "Effect": "Allow",
+      "Action": ["logs:GetLogEvents", "logs:FilterLogEvents"],
+      "Resource": "arn:aws:logs:{{REGION}}:123456789012:log-group:/aws/lambda/mi-app:*",
+      "Condition": { "Bool": { "aws:SecureTransport": "true" } }
+    }
+  ]
+}
+```
+
+- **`Effect`**: `Allow` o `Deny`.
+- **`Action`**: qué operaciones, con el formato `servicio:Operación`. Admite comodines (`s3:Get*`), pero cada comodín agranda el sello.
+- **`Resource`**: sobre qué recursos, identificados por su ARN. Se pueden usar `*` y `?` dentro de cada segmento del ARN, incluido el de la cuenta. <Source href="https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_elements_resource.html" label="IAM JSON policy elements: Resource" />
+- **`Condition`**: en qué circunstancias (opcional): origen, etiquetas, cifrado en tránsito, etc.
+
+Según quién la mantiene, una política puede ser:
+
+- **Administrada por AWS**: la crea y actualiza AWS, por ejemplo `AdministratorAccess` o `ReadOnlyAccess`. Cómodas, pero suelen ser más amplias de lo que necesitás.
+- **Administrada por el cliente**: la creás vos, tiene ARN propio, se versiona y se adjunta a varias identidades. La del verificador del curso es de este tipo.
+- **Inline**: va embebida en una sola identidad y muere con ella.
+
+Un usuario puede tener hasta 10 políticas administradas adjuntas y un rol hasta 20 (cuotas por defecto). Cada política administrada tiene un máximo de 6.144 caracteres sin contar espacios. <Source href="https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_iam-quotas.html" label="IAM and AWS STS quotas" />
+
+## Cómo decide el guardia
+
+Cuando llega una solicitud, AWS evalúa **todas** las políticas que aplican. El orden de los statements no importa. Las dos reglas que tenés que tatuarte:
+
+1. **Un `Deny` explícito siempre gana**, aunque otra política diga `Allow`.
+2. **Si nada lo permite, se deniega** (deny implícito). IAM arranca en "no".
+
+```mermaid
+flowchart TD
+  req([Llega una solicitud]) --> deny{¿Algún Deny explícito aplica?}
+  deny -->|sí| D1[Denegada]
+  deny -->|no| scp{¿Una SCP de la organización lo permite?}
+  scp -->|no| D2[Denegada]
+  scp -->|sí o no hay SCP| allow{¿Alguna política de identidad o de recurso lo permite?}
+  allow -->|sí| OK[Permitida]
+  allow -->|no| D3[Denegada: deny implícito]
+```
+
+El diagrama simplifica: también participan los _permissions boundaries_ y las políticas de sesión, que recortan permisos pero nunca los agregan. <Source href="https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_evaluation-logic.html" label="Policy evaluation logic" />
+
+Las **SCP** (service control policies) de AWS Organizations funcionan como un **techo**: no dan permisos, solo limitan el máximo que una política de identidad puede conceder en las cuentas de la organización. Las cuentas de la nueva experiencia (C) viven bajo SCP administradas por AWS, por ejemplo la que bloquea los grupos IAM.
+
+## Políticas de identidad y políticas de recurso
+
+- Una **política basada en identidad** se adjunta a un usuario, grupo o rol: "esta identidad puede hacer X".
+- Una **política basada en recurso** se adjunta al recurso, por ejemplo un bucket de S3 o una cola de SQS, y tiene un elemento `Principal`: "esta identidad puede hacer X sobre mí".
+
+Dentro de una misma cuenta, el permiso efectivo es la **unión** de ambas, y un `Deny` explícito en cualquiera de las dos gana. <Source href="https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_evaluation-logic.html#policy-eval-basics-id-rdp" label="Identity-based and resource-based policies" />
+
+La **política de confianza** (_trust policy_) de un rol es una política de recurso especial: dice **quién puede asumir** el rol. Esta es la del verificador que vas a crear en `n0-m07`:
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Principal": { "AWS": "arn:aws:iam::123456789012:root" },
+      "Action": "sts:AssumeRole"
+    }
+  ]
+}
+```
+
+`arn:aws:iam::123456789012:root` como principal no significa "solo el usuario root": representa a **la cuenta**. Cualquier identidad de esa cuenta a la que su propia política le permita `sts:AssumeRole` puede asumir el rol. Lo que nunca querés ver es `"Principal": "*"`, que abre el rol a cualquiera.
+
+## Mínimo privilegio, aplicado
+
+El curso necesita leer tu cuenta para verificar las misiones, pero nunca escribir. Por eso no usa `ReadOnlyAccess`, que permitiría leer objetos de S3 y datos de DynamoDB de toda la cuenta, sino una política propia, `aq-verifier-readonly-n0`. <Source href="https://docs.aws.amazon.com/aws-managed-policy/latest/reference/ReadOnlyAccess.html" label="AWS managed policy: ReadOnlyAccess" /> Un fragmento comentado:
+
+```json
+{
+  "Sid": "AqVerifierIdentity",
+  "Effect": "Allow",
+  "Action": [
+    "iam:GetRole",
+    "iam:ListAttachedRolePolicies",
+    "iam:ListRolePolicies",
+    "iam:GetUser",
+    "iam:ListAttachedUserPolicies",
+    "iam:ListUserPolicies",
+    "iam:SimulatePrincipalPolicy"
+  ],
+  "Resource": ["arn:aws:iam::*:role/aq-verifier", "arn:aws:iam::*:user/aq-verifier"]
+}
+```
+
+- **Solo verbos de lectura**: `Get`, `List`, `Describe`, `View` y el simulador de políticas. Ninguna acción `Create`, `Put`, `Update`, `Delete` ni `Attach`.
+- **Acciones explícitas**: ni `iam:*` ni `iam:Get*`.
+- **Recursos acotados**: el vigía solo se inspecciona a sí mismo. El `*` del segmento de cuenta deja usar el mismo documento en cualquier cuenta.
+- **Por nivel**: cada nivel suma su propia política (`-n1`, `-n2`...) con lo que necesita, en lugar de una gigante desde el día uno.
+
+## Herramientas sin costo
+
+- **El simulador de políticas** (`iam:SimulatePrincipalPolicy`) responde "¿esta identidad podría hacer X?" sin ejecutar nada. Devuelve `allowed`, `explicitDeny` o `implicitDeny` por acción. El check `cannot-write` del curso lo usa para probar que el vigía no puede escribir. <Source href="https://docs.aws.amazon.com/IAM/latest/APIReference/API_SimulatePrincipalPolicy.html" label="API Reference: SimulatePrincipalPolicy" />
+- **La validación de políticas del editor JSON de la consola de IAM** marca errores de sintaxis al crear una política.
+
+<Callout kind="cost" title="IAM Access Analyzer tiene funciones pagas">
+
+IAM es gratis, pero IAM Access Analyzer cobra algunas funciones, como el análisis de accesos sin usar y las verificaciones de políticas personalizadas. El curso no las usa.
+
+</Callout>
+
+<HorrorStory title="Una sola llave para todo el tesoro" source="https://www.ftc.gov/system/files/documents/cases/1523054_uber_technologies_revised_analysis.pdf" sourceLabel="FTC: Analysis of Proposed Consent Order, Uber Technologies (abril de 2018)">
+
+Volvamos al caso Uber, ahora desde el mínimo privilegio. Según la denuncia de la FTC, hasta aproximadamente septiembre de 2014 Uber permitía que sus ingenieros accedieran a su almacenamiento de Amazon S3 con **una única access key compartida que daba privilegios administrativos completos sobre todos los datos**, y no restringía el acceso según la función de cada empleado. Cuando una llave así se publicó, el intruso no tuvo que escalar privilegios: ya tenía la corona.
+
+</HorrorStory>
+
+<ExamTip title="Allow, Deny y roles en DVA-C02">
+
+Developer Associate pregunta seguido cómo se combina un `Allow` con un `Deny` (gana el Deny), qué pasa si nada permite una acción (deny implícito) y cuándo usar un **rol** en lugar de access keys: en EC2, Lambda o ECS, siempre un rol. Cloud Practitioner pregunta por el **principio de mínimo privilegio**.
+
+</ExamTip>

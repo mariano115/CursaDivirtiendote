@@ -1,0 +1,272 @@
+# Forjar el Sello del Vigía
+
+El reino necesita un vigía: alguien que recorra las murallas, mire cada puerta y cada atalaya, y nunca toque nada. En esta misión lo forjás. Al terminar vas a tener:
+
+- la política administrada **`aq-verifier-readonly-n0`**, de solo lectura;
+- la identidad verificadora **`aq-verifier`** con esa política adjunta **directamente**;
+- el perfil **`aws-quest`** en `~/.aws/config`, en tu región `{{REGION}}`;
+- tu primera verificación con `aws-quest`.
+
+<Callout kind="cost" title="Costo: ninguno">
+
+IAM se ofrece sin cargo adicional y esta misión solo crea una política, un rol y un perfil local. <Source href="https://aws.amazon.com/iam/faqs/" label="IAM FAQ" />
+
+</Callout>
+
+<Callout kind="warning" title="Reglas del vigía">
+
+- Nunca uses el usuario root para esta misión ni le crees access keys.
+- Nunca pegues credenciales en la web del curso, en un chat ni en un archivo del repositorio. `aws-quest` las lee de tu máquina y solo para llamar a APIs de lectura.
+
+</Callout>
+
+<When setting="account-kind" notIn={['C-free', 'C-paid']}>
+
+## Paso 0 · Preparar tu identidad diaria
+
+Si ya tenés un usuario IAM administrador con consola y MFA, y el perfil `reino` funciona con `aws login`, saltá al paso 1. Si no, hacelo ahora: es la **última** vez que entrás como root en el curso, salvo emergencias.
+
+1. Iniciá sesión en la consola como **Root user**. Si AWS te pide registrar MFA, hacelo: es obligatorio para el root. <Source href="https://docs.aws.amazon.com/IAM/latest/UserGuide/enable-virt-mfa-for-root.html" label="Enable a virtual MFA device for the root user" />
+2. Activá el acceso de IAM a la facturación: menú de tu cuenta → **Account** → sección **IAM user and role access to Billing information** → **Edit** → marcá **Activate IAM access** → **Update**. Sin esto, tu usuario administrador no puede abrir Budgets ni las preferencias de facturación en la consola. <Source href="https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/billing-getting-started.html#activating-iam-access-to-billing-console" label="Activating IAM access to the Billing console" />
+3. Abrí la consola de IAM → **Users** → **Create user**. En **User name** escribí `reino-admin`. Marcá **Provide user access to the AWS Management Console** y elegí **I want to create an IAM user**. Elegí una contraseña propia y fuerte. <Source href="https://docs.aws.amazon.com/IAM/latest/UserGuide/getting-started-emergency-iam-user.html" label="IAM: crear un usuario con la consola" />
+4. En **Set permissions** elegí **Attach policies directly** y marcá la política administrada por AWS **`AdministratorAccess`**. Seguí con **Next** y **Create user**.
+5. Anotá la URL de inicio de sesión de la cuenta que muestra la consola y **cerrá la sesión de root**.
+6. Entrá con `reino-admin`. En IAM → **Users** → `reino-admin` → pestaña **Security credentials** → **Assign MFA device**, registrá una passkey, una llave de seguridad o una app autenticadora. <Source href="https://docs.aws.amazon.com/IAM/latest/UserGuide/id_credentials_mfa.html" label="AWS Multi-factor authentication in IAM" />
+7. En tu terminal, con AWS CLI 2.32.0 o posterior:
+
+```bash
+aws login --profile reino
+# Si te pregunta la región, respondé: {{REGION}}
+aws sts get-caller-identity --profile reino
+```
+
+El `Arn` tiene que terminar en `:user/reino-admin`, nunca en `:root`. <Source href="https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-sign-in.html" label="AWS CLI: aws login" />
+
+</When>
+
+<When setting="account-kind" in={['C-free', 'C-paid']}>
+
+## Antes de empezar: tu cuenta es de la nueva experiencia (C)
+
+<Callout kind="warning" title="A validar en cuenta real">
+
+En tu cuenta no hay root ni usuarios IAM con consola, y no hay grupos. El curso todavía no probó esta variante en una cuenta C: si algún paso no coincide con lo que ves, avisanos.
+
+</Callout>
+
+**Opción 1, preferida: rol asumido.** Probá `aws login --profile reino` con tu sesión del AWS Builder ID y, si funciona, seguí los pasos 1 a 5. Si en el paso 5 no podés asumir el rol, borrá lo que no uses y seguí con la **Opción 2**, al final de los pasos.
+
+</When>
+
+## Paso 1 · Guardar la política del vigía
+
+En una carpeta de trabajo, por ejemplo `~/aws-quest`, guardá la política. Es el mismo documento que publica el curso en `policies/aq-verifier-readonly.n0.json`:
+
+```bash
+mkdir -p ~/aws-quest && cd ~/aws-quest
+cat > aq-verifier-readonly-n0.json <<'EOF'
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "AqAccountLevelReads",
+      "Effect": "Allow",
+      "Action": [
+        "iam:GetAccountSummary",
+        "iam:GetAccountPasswordPolicy",
+        "iam:ListUsers",
+        "cloudwatch:DescribeAlarms",
+        "cloudwatch:ListMetrics",
+        "freetier:GetAccountPlanState",
+        "freetier:ListAccountActivities",
+        "organizations:DescribeOrganization"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "AqUserCredentialAudit",
+      "Effect": "Allow",
+      "Action": [
+        "iam:GetLoginProfile",
+        "iam:ListMFADevices",
+        "iam:ListAccessKeys"
+      ],
+      "Resource": "arn:aws:iam::*:user/*"
+    },
+    {
+      "Sid": "AqVerifierIdentity",
+      "Effect": "Allow",
+      "Action": [
+        "iam:GetRole",
+        "iam:ListAttachedRolePolicies",
+        "iam:ListRolePolicies",
+        "iam:GetUser",
+        "iam:ListAttachedUserPolicies",
+        "iam:ListUserPolicies",
+        "iam:SimulatePrincipalPolicy"
+      ],
+      "Resource": [
+        "arn:aws:iam::*:role/aq-verifier",
+        "arn:aws:iam::*:user/aq-verifier"
+      ]
+    },
+    {
+      "Sid": "AqCoursePolicies",
+      "Effect": "Allow",
+      "Action": [
+        "iam:GetPolicy",
+        "iam:GetPolicyVersion"
+      ],
+      "Resource": "arn:aws:iam::*:policy/aq-*"
+    },
+    {
+      "Sid": "AqBudgets",
+      "Effect": "Allow",
+      "Action": [
+        "budgets:ViewBudget"
+      ],
+      "Resource": "arn:aws:budgets::*:budget/*"
+    },
+    {
+      "Sid": "AqBillingTopic",
+      "Effect": "Allow",
+      "Action": [
+        "sns:GetTopicAttributes",
+        "sns:ListSubscriptionsByTopic"
+      ],
+      "Resource": "arn:aws:sns:us-east-1:*:aq-*"
+    }
+  ]
+}
+EOF
+```
+
+Leela antes de crearla: solo hay verbos de lectura y recursos acotados a los nombres del curso.
+
+## Paso 2 · Crear la política
+
+```bash
+aws iam create-policy \
+  --policy-name aq-verifier-readonly-n0 \
+  --policy-document file://aq-verifier-readonly-n0.json \
+  --tags Key=aws-quest:mission,Value=n0-m07 \
+  --profile reino
+```
+
+<Source
+  href="https://docs.aws.amazon.com/cli/latest/reference/iam/create-policy.html"
+  label="AWS CLI Reference: iam create-policy"
+/>
+
+## Paso 3 · Escribir la política de confianza
+
+El rol solo tiene que poder asumirse desde **tu** cuenta. Este bloque obtiene tu número de cuenta y lo escribe en `trust.json` sin que tengas que copiarlo a mano:
+
+```bash
+ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text --profile reino)
+cat > trust.json <<EOF
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Principal": { "AWS": "arn:aws:iam::${ACCOUNT_ID}:root" },
+      "Action": "sts:AssumeRole"
+    }
+  ]
+}
+EOF
+cat trust.json
+```
+
+`arn:aws:iam::<tu-cuenta>:root` representa a tu cuenta, no al usuario root: tu `reino-admin` puede asumir el rol porque `AdministratorAccess` le permite `sts:AssumeRole`.
+
+## Paso 4 · Crear el rol y adjuntarle la política
+
+Usá la misma terminal del paso 3: los comandos siguientes usan la variable `ACCOUNT_ID`. Si abriste otra, volvé a definirla con la primera línea del paso 3.
+
+```bash
+aws iam create-role \
+  --role-name aq-verifier \
+  --assume-role-policy-document file://trust.json \
+  --tags Key=aws-quest:mission,Value=n0-m07 \
+  --profile reino
+
+aws iam attach-role-policy \
+  --role-name aq-verifier \
+  --policy-arn "arn:aws:iam::${ACCOUNT_ID}:policy/aq-verifier-readonly-n0" \
+  --profile reino
+
+aws iam list-attached-role-policies --role-name aq-verifier --profile reino
+```
+
+La última salida tiene que listar **solo** `aq-verifier-readonly-n0`. No le agregues políticas inline: el verificador las rechaza. <Source href="https://docs.aws.amazon.com/cli/latest/reference/iam/create-role.html" label="AWS CLI Reference: iam create-role" />
+
+## Paso 5 · Configurar el perfil `aws-quest`
+
+```bash
+aws configure set role_arn "arn:aws:iam::${ACCOUNT_ID}:role/aq-verifier" --profile aws-quest
+aws configure set source_profile reino --profile aws-quest
+aws configure set region {{REGION}} --profile aws-quest
+aws sts get-caller-identity --profile aws-quest
+```
+
+El `Arn` tiene que ser `arn:aws:sts::<tu-cuenta>:assumed-role/aq-verifier/...`. <Source href="https://docs.aws.amazon.com/sdkref/latest/guide/feature-assume-role-credentials.html" label="Assume role credential provider" />
+
+<Callout kind="note" title="Si el último comando falla">
+
+Encadenar un rol sobre una sesión de `aws login` es una combinación nueva y el curso todavía la tiene que validar en una cuenta real. Si `get-caller-identity` falla con `aws-quest` pero funciona con `reino`, usá la alternativa documentada por la CLI: exponé la sesión de login como proceso de credenciales y tomala como origen.
+
+```bash
+aws configure set credential_process "aws configure export-credentials --profile reino --format process" --profile reino-process
+aws configure set source_profile reino-process --profile aws-quest
+aws sts get-caller-identity --profile aws-quest
+```
+
+<Source
+  href="https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-sign-in.html#cli-configure-sign-in-cached-credentials"
+  label="Sharing login credentials as process credentials"
+/>
+
+</Callout>
+
+<When setting="account-kind" in={['C-free', 'C-paid']}>
+
+## Opción 2 (cuentas C) · Usuario `aq-verifier` solo programático
+
+Si no podés asumir el rol:
+
+1. En la consola de IAM → **Policies** → **Create policy** → pestaña **JSON**: pegá el documento de `policies/aq-verifier-readonly.n0.json` del curso, llamalo `aq-verifier-readonly-n0` y crealo.
+2. IAM → **Users** → **Create user** → `aq-verifier`, **sin** acceso a la consola. En **Set permissions** elegí **Attach policies directly** y marcá `aq-verifier-readonly-n0`. No uses grupos: la SCP de tu cuenta los bloquea. <Source href="https://docs.aws.amazon.com/accounts/latest/reference/scps-and-rcps-for-projects.html" label="SCPs de los projects" />
+3. En `aq-verifier` → **Security credentials** → **Create access key**, con el caso de uso de la CLI. Copiá las claves **solo** en el siguiente comando, en tu terminal:
+
+```bash
+aws configure --profile aws-quest
+# AWS Access Key ID: (pegá el ID)
+# AWS Secret Access Key: (pegá el secreto)
+# Default region name: {{REGION}}
+# Default output format: json
+aws sts get-caller-identity --profile aws-quest
+```
+
+El `Arn` tiene que terminar en `:user/aq-verifier`. Esa access key es la **única** llave de larga duración que el curso admite, y solo puede leer.
+
+</When>
+
+## Paso 6 · Verificar
+
+1. Diagnosticá el entorno: `npx aws-quest doctor --profile aws-quest`.
+2. Verificá la misión con el comando completo que te muestra esta página (incluye tus ajustes del curso), por ejemplo: `npx aws-quest verify n0-m07 --profile aws-quest`.
+
+Qué comprueba el verificador:
+
+| Check                                                      | Qué mira                                                                           |
+| ---------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `caller-resolves`, `caller-not-root`, `caller-is-verifier` | Que el perfil funciona, que no sos root y que la identidad es `aq-verifier`        |
+| `trust-same-account`                                       | Que la trust policy del rol no admite `Principal: "*"` ni otras cuentas            |
+| `policy-attached`, `policy-readonly`                       | Que la política del curso está adjunta, sin inline, y solo tiene lecturas          |
+| `cannot-write`                                             | Que el simulador de IAM niega escrituras como `iam:CreateUser` o `s3:DeleteBucket` |
+| `region-matches`                                           | Que la región del perfil es `{{REGION}}`                                           |
+| `plan-matches` (opcional)                                  | Que el plan que declaraste coincide con el de AWS: te da la insignia Cartógrafo    |
+
+**Limpieza:** no aplica durante el curso. El vigía trabaja hasta el último nivel; al terminar el curso te vamos a indicar cómo borrarlo.
